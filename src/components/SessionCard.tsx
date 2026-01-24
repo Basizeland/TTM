@@ -164,24 +164,37 @@ export function SessionCard({ session }: SessionCardProps) {
           {sessionFish.length === 0 ? (
             <div className="text-sm text-gray-400">No fish assigned</div>
           ) : (
-            <div className="grid grid-cols-3 gap-2">
-              {session.tubs.map((tub) => {
-                const tubFish = sessionFish.filter(
-                  (f) => tub.fishIds.includes(f.id) && f.status === 'alive'
-                );
-                return (
-                  <div
-                    key={tub.id}
-                    className={`p-2 rounded border text-xs ${
-                      tubFish.length > 0
-                        ? 'bg-blue-50 border-blue-200'
-                        : 'bg-gray-50 border-gray-200'
-                    }`}
-                  >
-                    <div className="font-medium text-gray-600 mb-1">{tub.name}</div>
-                    {tubFish.length === 0 ? (
-                      <div className="text-gray-400 italic">Empty</div>
-                    ) : (
+            (() => {
+              // Only show tubs that have fish
+              const tubsWithFish = session.tubs
+                .map((tub) => ({
+                  tub,
+                  fish: sessionFish.filter(
+                    (f) => tub.fishIds.includes(f.id) && f.status === 'alive'
+                  ),
+                }))
+                .filter(({ fish }) => fish.length > 0);
+
+              if (tubsWithFish.length === 0) {
+                return <div className="text-sm text-gray-400">No fish in tubs yet</div>;
+              }
+
+              // Dynamic grid columns based on number of tubs
+              const gridCols =
+                tubsWithFish.length === 1
+                  ? 'grid-cols-1'
+                  : tubsWithFish.length === 2
+                  ? 'grid-cols-2'
+                  : 'grid-cols-3';
+
+              return (
+                <div className={`grid ${gridCols} gap-2`}>
+                  {tubsWithFish.map(({ tub, fish: tubFish }) => (
+                    <div
+                      key={tub.id}
+                      className="p-2 rounded border text-xs bg-blue-50 border-blue-200"
+                    >
+                      <div className="font-medium text-gray-600 mb-1">{tub.name}</div>
                       <div className="space-y-0.5">
                         {tubFish.slice(0, 3).map((fish) => {
                           const owner = state.owners.find((o) => o.id === fish.ownerId);
@@ -201,11 +214,11 @@ export function SessionCard({ session }: SessionCardProps) {
                           <div className="text-gray-400">+{tubFish.length - 3} more</div>
                         )}
                       </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
+                    </div>
+                  ))}
+                </div>
+              );
+            })()
           )}
           {/* Unassigned fish indicator */}
           {(() => {
