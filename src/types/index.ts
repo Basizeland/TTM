@@ -4,11 +4,26 @@ export interface Owner {
   color: string;
 }
 
+export type FishStatus = 'alive' | 'deceased';
+
 export interface Fish {
   id: string;
   species: string;
   quantity: number;
   ownerId: string;
+  notes?: string;
+  status: FishStatus;
+}
+
+export interface MortalityLog {
+  id: string;
+  fishId: string;
+  sessionId?: string;
+  species: string;
+  ownerId: string;
+  quantity: number;
+  date: Date;
+  tubId?: string;
   notes?: string;
 }
 
@@ -46,6 +61,7 @@ export interface AppState {
   owners: Owner[];
   fish: Fish[];
   sessions: TTMSession[];
+  mortalityLog: MortalityLog[];
 }
 
 export const DEFAULT_OWNER_COLORS = [

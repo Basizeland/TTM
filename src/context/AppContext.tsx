@@ -1,5 +1,5 @@
 import { createContext, useContext, useReducer, useEffect, type ReactNode } from 'react';
-import type { Owner, Fish, TTMSession, AppState } from '../types';
+import type { Owner, Fish, TTMSession, AppState, MortalityLog } from '../types';
 
 type Action =
   | { type: 'SET_STATE'; payload: AppState }
@@ -12,12 +12,17 @@ type Action =
   | { type: 'ADD_SESSION'; payload: TTMSession }
   | { type: 'UPDATE_SESSION'; payload: TTMSession }
   | { type: 'DELETE_SESSION'; payload: string }
-  | { type: 'COMPLETE_TRANSFER'; payload: { sessionId: string; transferId: string } };
+  | { type: 'COMPLETE_TRANSFER'; payload: { sessionId: string; transferId: string } }
+  | { type: 'ADD_FISH_TO_SESSION'; payload: { sessionId: string; fishId: string } }
+  | { type: 'REMOVE_FISH_FROM_SESSION'; payload: { sessionId: string; fishId: string } }
+  | { type: 'LOG_MORTALITY'; payload: MortalityLog }
+  | { type: 'DELETE_MORTALITY_LOG'; payload: string };
 
 const initialState: AppState = {
   owners: [],
   fish: [],
   sessions: [],
+  mortalityLog: [],
 };
 
 function appReducer(state: AppState, action: Action): AppState {
@@ -103,6 +108,47 @@ function appReducer(state: AppState, action: Action): AppState {
         }),
       };
 
+    case 'ADD_FISH_TO_SESSION':
+      return {
+        ...state,
+        sessions: state.sessions.map((session) => {
+          if (session.id !== action.payload.sessionId) return session;
+          if (session.fishIds.includes(action.payload.fishId)) return session;
+          return {
+            ...session,
+            fishIds: [...session.fishIds, action.payload.fishId],
+          };
+        }),
+      };
+
+    case 'REMOVE_FISH_FROM_SESSION':
+      return {
+        ...state,
+        sessions: state.sessions.map((session) => {
+          if (session.id !== action.payload.sessionId) return session;
+          return {
+            ...session,
+            fishIds: session.fishIds.filter((id) => id !== action.payload.fishId),
+            tubs: session.tubs.map((tub) => ({
+              ...tub,
+              fishIds: tub.fishIds.filter((id) => id !== action.payload.fishId),
+            })),
+          };
+        }),
+      };
+
+    case 'LOG_MORTALITY':
+      return {
+        ...state,
+        mortalityLog: [...state.mortalityLog, action.payload],
+      };
+
+    case 'DELETE_MORTALITY_LOG':
+      return {
+        ...state,
+        mortalityLog: state.mortalityLog.filter((log) => log.id !== action.payload),
+      };
+
     default:
       return state;
   }
@@ -123,7 +169,7 @@ function loadState(): AppState {
     if (saved) {
       const parsed = JSON.parse(saved);
       // Convert date strings back to Date objects
-      parsed.sessions = parsed.sessions.map((session: TTMSession) => ({
+      parsed.sessions = (parsed.sessions || []).map((session: TTMSession) => ({
         ...session,
         startDate: new Date(session.startDate),
         transfers: session.transfers.map((t) => ({
@@ -132,7 +178,17 @@ function loadState(): AppState {
           completedDate: t.completedDate ? new Date(t.completedDate) : undefined,
         })),
       }));
-      return parsed;
+      // Convert mortality log dates
+      parsed.mortalityLog = (parsed.mortalityLog || []).map((log: MortalityLog) => ({
+        ...log,
+        date: new Date(log.date),
+      }));
+      // Ensure fish have status field (migration for existing data)
+      parsed.fish = (parsed.fish || []).map((f: Fish) => ({
+        ...f,
+        status: f.status || 'alive',
+      }));
+      return { ...initialState, ...parsed };
     }
   } catch (e) {
     console.error('Failed to load state:', e);

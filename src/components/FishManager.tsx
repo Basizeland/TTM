@@ -45,6 +45,7 @@ export function FishManager() {
           quantity,
           ownerId,
           notes: notes.trim() || undefined,
+          status: 'alive',
         },
       });
     }
@@ -83,8 +84,9 @@ export function FishManager() {
     return { inSession: false, sessionName: null };
   };
 
-  // Group fish by owner
-  const fishByOwner = state.fish.reduce((acc, fish) => {
+  // Filter to only show alive fish, group by owner
+  const aliveFish = state.fish.filter((f) => f.status === 'alive');
+  const fishByOwner = aliveFish.reduce((acc, fish) => {
     const owner = state.owners.find((o) => o.id === fish.ownerId);
     const key = owner?.id || 'unknown';
     if (!acc[key]) {
@@ -214,7 +216,7 @@ export function FishManager() {
       )}
 
       {/* Fish List */}
-      {state.fish.length === 0 ? (
+      {aliveFish.length === 0 ? (
         <div className="text-center py-12 bg-gray-50 rounded-lg">
           <svg
             className="w-16 h-16 mx-auto text-gray-300 mb-4"
