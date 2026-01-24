@@ -1,0 +1,11 @@
+services:
+  ttm-tracker:
+    build: .
+    container_name: ttm-quarantine-tracker
+    restart: unless-stopped
+    ports:
+      - "8085:80"
+    # Optional: Add labels for reverse proxy (Traefik, etc.)
+    # labels:
+    #   - "traefik.enable=true"
+    #   - "traefik.http.routers.ttm.rule=Host(`ttm.yourdomain.com`)"
