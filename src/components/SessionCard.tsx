@@ -1,0 +1,211 @@
+import { useState } from 'react';
+import type { TTMSession, Fish, Owner } from '../types';
+import { useApp } from '../context/AppContext';
+import {
+  formatDateTime,
+  getNextTransfer,
+  getTimeUntilTransfer,
+  getSessionProgress,
+  getEstimatedEndDate,
+  getTransferStatus,
+} from '../utils/ttm';
+import { SessionDetailModal } from './SessionDetailModal';
+
+interface SessionCardProps {
+  session: TTMSession;
+}
+
+export function SessionCard({ session }: SessionCardProps) {
+  const { state, dispatch } = useApp();
+  const [showDetail, setShowDetail] = useState(false);
+
+  const progress = getSessionProgress(session);
+  const nextTransfer = getNextTransfer(session);
+  const timeUntil = nextTransfer ? getTimeUntilTransfer(nextTransfer) : null;
+  const endDate = getEstimatedEndDate(session);
+
+  const sessionFish = state.fish.filter((f) => session.fishIds.includes(f.id));
+  const fishByOwner = sessionFish.reduce((acc, fish) => {
+    const owner = state.owners.find((o) => o.id === fish.ownerId);
+    if (!owner) return acc;
+    if (!acc[owner.id]) {
+      acc[owner.id] = { owner, fish: [] };
+    }
+    acc[owner.id].fish.push(fish);
+    return acc;
+  }, {} as Record<string, { owner: Owner; fish: Fish[] }>);
+
+  const handleCompleteTransfer = () => {
+    if (!nextTransfer) return;
+    dispatch({
+      type: 'COMPLETE_TRANSFER',
+      payload: { sessionId: session.id, transferId: nextTransfer.id },
+    });
+  };
+
+  return (
+    <>
+      <div className="bg-white rounded-lg shadow-lg overflow-hidden">
+        {/* Header */}
+        <div
+          className={`px-4 py-3 ${
+            session.status === 'completed' ? 'bg-green-600' : 'bg-blue-600'
+          } text-white`}
+        >
+          <div className="flex justify-between items-center">
+            <h3 className="font-semibold text-lg">{session.name}</h3>
+            <span
+              className={`px-2 py-1 rounded text-sm ${
+                session.status === 'completed'
+                  ? 'bg-green-700'
+                  : 'bg-blue-700'
+              }`}
+            >
+              {session.status === 'completed' ? 'Completed' : 'Active'}
+            </span>
+          </div>
+          <div className="text-sm opacity-90">
+            Started: {formatDateTime(session.startDate)}
+          </div>
+        </div>
+
+        {/* Progress Bar */}
+        <div className="px-4 py-3 border-b">
+          <div className="flex justify-between text-sm text-gray-600 mb-1">
+            <span>Progress</span>
+            <span>
+              {progress.completed} / {progress.total} transfers
+            </span>
+          </div>
+          <div className="w-full bg-gray-200 rounded-full h-2">
+            <div
+              className={`h-2 rounded-full transition-all ${
+                session.status === 'completed' ? 'bg-green-500' : 'bg-blue-500'
+              }`}
+              style={{ width: `${progress.percentage}%` }}
+            />
+          </div>
+        </div>
+
+        {/* Transfer Timeline */}
+        <div className="px-4 py-3 border-b">
+          <div className="flex justify-between items-center mb-2">
+            <span className="text-sm font-medium text-gray-700">Transfers</span>
+            {session.status !== 'completed' && nextTransfer && (
+              <button
+                onClick={handleCompleteTransfer}
+                className="text-sm bg-green-100 text-green-700 px-3 py-1 rounded hover:bg-green-200"
+              >
+                Complete Transfer
+              </button>
+            )}
+          </div>
+          <div className="flex gap-2">
+            {session.transfers.map((transfer, idx) => {
+              const status = getTransferStatus(transfer);
+              return (
+                <div
+                  key={transfer.id}
+                  className="flex-1 text-center"
+                  title={formatDateTime(transfer.scheduledDate)}
+                >
+                  <div
+                    className={`h-8 rounded flex items-center justify-center text-xs font-medium ${
+                      status === 'completed'
+                        ? 'bg-green-500 text-white'
+                        : status === 'overdue'
+                        ? 'bg-red-500 text-white'
+                        : 'bg-gray-200 text-gray-600'
+                    }`}
+                  >
+                    {idx + 1}
+                    {transfer.hydrogenPeroxideBath && (
+                      <span className="ml-1" title="H2O2 Bath">💧</span>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Next Transfer Info */}
+        {session.status !== 'completed' && timeUntil && nextTransfer && (
+          <div
+            className={`px-4 py-3 border-b ${
+              timeUntil.isOverdue ? 'bg-red-50' : 'bg-yellow-50'
+            }`}
+          >
+            <div className="flex justify-between items-center">
+              <div>
+                <div className="text-sm text-gray-600">Next Transfer:</div>
+                <div className="font-medium">
+                  {formatDateTime(nextTransfer.scheduledDate)}
+                </div>
+              </div>
+              <div
+                className={`text-right ${
+                  timeUntil.isOverdue ? 'text-red-600' : 'text-yellow-700'
+                }`}
+              >
+                <div className="text-2xl font-bold">
+                  {timeUntil.isOverdue ? '-' : ''}
+                  {timeUntil.hours}h {timeUntil.minutes}m
+                </div>
+                <div className="text-sm">
+                  {timeUntil.isOverdue ? 'OVERDUE' : 'remaining'}
+                </div>
+              </div>
+            </div>
+            {nextTransfer.hydrogenPeroxideBath && (
+              <div className="mt-2 text-sm text-blue-600 flex items-center gap-1">
+                💧 30 min Hydrogen Peroxide Bath required
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Fish by Owner */}
+        <div className="px-4 py-3 border-b">
+          <div className="text-sm font-medium text-gray-700 mb-2">
+            Fish ({sessionFish.length})
+          </div>
+          <div className="space-y-2 max-h-32 overflow-y-auto">
+            {Object.values(fishByOwner).map(({ owner, fish }) => (
+              <div key={owner.id} className="flex items-center gap-2">
+                <div
+                  className="w-3 h-3 rounded-full shrink-0"
+                  style={{ backgroundColor: owner.color }}
+                />
+                <span className="text-sm text-gray-600">{owner.name}:</span>
+                <span className="text-sm truncate">
+                  {fish.map((f) => `${f.species}${f.quantity > 1 ? ` x${f.quantity}` : ''}`).join(', ')}
+                </span>
+              </div>
+            ))}
+            {sessionFish.length === 0 && (
+              <div className="text-sm text-gray-400">No fish assigned</div>
+            )}
+          </div>
+        </div>
+
+        {/* Footer */}
+        <div className="px-4 py-3 bg-gray-50 flex justify-between items-center">
+          <div className="text-sm text-gray-500">
+            Est. End: {formatDateTime(endDate)}
+          </div>
+          <button
+            onClick={() => setShowDetail(true)}
+            className="text-blue-600 hover:text-blue-800 text-sm font-medium"
+          >
+            View Details →
+          </button>
+        </div>
+      </div>
+
+      {showDetail && (
+        <SessionDetailModal session={session} onClose={() => setShowDetail(false)} />
+      )}
+    </>
+  );
+}
