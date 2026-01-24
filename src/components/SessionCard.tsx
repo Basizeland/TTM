@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { TTMSession, Fish, Owner } from '../types';
+import type { TTMSession } from '../types';
 import { useApp } from '../context/AppContext';
 import {
   formatDateTime,
@@ -25,15 +25,6 @@ export function SessionCard({ session }: SessionCardProps) {
   const endDate = getEstimatedEndDate(session);
 
   const sessionFish = state.fish.filter((f) => session.fishIds.includes(f.id));
-  const fishByOwner = sessionFish.reduce((acc, fish) => {
-    const owner = state.owners.find((o) => o.id === fish.ownerId);
-    if (!owner) return acc;
-    if (!acc[owner.id]) {
-      acc[owner.id] = { owner, fish: [] };
-    }
-    acc[owner.id].fish.push(fish);
-    return acc;
-  }, {} as Record<string, { owner: Owner; fish: Fish[] }>);
 
   const handleCompleteTransfer = () => {
     if (!nextTransfer) return;
@@ -165,28 +156,73 @@ export function SessionCard({ session }: SessionCardProps) {
           </div>
         )}
 
-        {/* Fish by Owner */}
+        {/* Tubs Visual */}
         <div className="px-4 py-3 border-b">
           <div className="text-sm font-medium text-gray-700 mb-2">
-            Fish ({sessionFish.length})
+            Tubs ({sessionFish.filter(f => f.status === 'alive').length} fish)
           </div>
-          <div className="space-y-2 max-h-32 overflow-y-auto">
-            {Object.values(fishByOwner).map(({ owner, fish }) => (
-              <div key={owner.id} className="flex items-center gap-2">
-                <div
-                  className="w-3 h-3 rounded-full shrink-0"
-                  style={{ backgroundColor: owner.color }}
-                />
-                <span className="text-sm text-gray-600">{owner.name}:</span>
-                <span className="text-sm truncate">
-                  {fish.map((f) => `${f.species}${f.quantity > 1 ? ` x${f.quantity}` : ''}`).join(', ')}
-                </span>
-              </div>
-            ))}
-            {sessionFish.length === 0 && (
-              <div className="text-sm text-gray-400">No fish assigned</div>
-            )}
-          </div>
+          {sessionFish.length === 0 ? (
+            <div className="text-sm text-gray-400">No fish assigned</div>
+          ) : (
+            <div className="grid grid-cols-3 gap-2">
+              {session.tubs.map((tub) => {
+                const tubFish = sessionFish.filter(
+                  (f) => tub.fishIds.includes(f.id) && f.status === 'alive'
+                );
+                return (
+                  <div
+                    key={tub.id}
+                    className={`p-2 rounded border text-xs ${
+                      tubFish.length > 0
+                        ? 'bg-blue-50 border-blue-200'
+                        : 'bg-gray-50 border-gray-200'
+                    }`}
+                  >
+                    <div className="font-medium text-gray-600 mb-1">{tub.name}</div>
+                    {tubFish.length === 0 ? (
+                      <div className="text-gray-400 italic">Empty</div>
+                    ) : (
+                      <div className="space-y-0.5">
+                        {tubFish.slice(0, 3).map((fish) => {
+                          const owner = state.owners.find((o) => o.id === fish.ownerId);
+                          return (
+                            <div key={fish.id} className="flex items-center gap-1 truncate">
+                              <div
+                                className="w-2 h-2 rounded-full shrink-0"
+                                style={{ backgroundColor: owner?.color || '#ccc' }}
+                              />
+                              <span className="truncate">
+                                {fish.species}{fish.quantity > 1 ? ` x${fish.quantity}` : ''}
+                              </span>
+                            </div>
+                          );
+                        })}
+                        {tubFish.length > 3 && (
+                          <div className="text-gray-400">+{tubFish.length - 3} more</div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+          {/* Unassigned fish indicator */}
+          {(() => {
+            const unassignedFish = sessionFish.filter(
+              (f) => f.status === 'alive' && !session.tubs.some((t) => t.fishIds.includes(f.id))
+            );
+            if (unassignedFish.length > 0) {
+              return (
+                <div className="mt-2 p-2 bg-yellow-50 border border-yellow-200 rounded text-xs">
+                  <span className="text-yellow-700 font-medium">
+                    {unassignedFish.length} unassigned fish
+                  </span>
+                </div>
+              );
+            }
+            return null;
+          })()}
         </div>
 
         {/* Footer */}
