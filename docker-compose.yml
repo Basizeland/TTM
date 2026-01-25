@@ -5,7 +5,10 @@ services:
     restart: unless-stopped
     ports:
       - "8085:80"
-    # Optional: Add labels for reverse proxy (Traefik, etc.)
-    # labels:
-    #   - "traefik.enable=true"
-    #   - "traefik.http.routers.ttm.rule=Host(`ttm.yourdomain.com`)"
+    volumes:
+      - ttm-data:/app/data
+    environment:
+      - DATA_DIR=/app/data
+
+volumes:
+  ttm-data:

@@ -1,4 +1,4 @@
-import { createContext, useContext, useReducer, useEffect, type ReactNode } from 'react';
+import { createContext, useContext, useReducer, useEffect, useState, useRef, useCallback, type ReactNode } from 'react';
 import type { Owner, Fish, TTMSession, AppState, MortalityLog } from '../types';
 
 type Action =
@@ -157,62 +157,137 @@ function appReducer(state: AppState, action: Action): AppState {
 interface AppContextType {
   state: AppState;
   dispatch: React.Dispatch<Action>;
+  isLoading: boolean;
+  isSyncing: boolean;
+  lastSyncError: string | null;
+  refresh: () => Promise<void>;
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
-const STORAGE_KEY = 'ttm-quarantine-tracker';
+// API URL - in production this will be the same origin
+const API_URL = import.meta.env.VITE_API_URL || '/api';
 
-function loadState(): AppState {
-  try {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved) {
-      const parsed = JSON.parse(saved);
-      // Convert date strings back to Date objects
-      parsed.sessions = (parsed.sessions || []).map((session: TTMSession) => ({
-        ...session,
-        startDate: new Date(session.startDate),
-        transfers: session.transfers.map((t) => ({
-          ...t,
-          scheduledDate: new Date(t.scheduledDate),
-          completedDate: t.completedDate ? new Date(t.completedDate) : undefined,
-        })),
-      }));
-      // Convert mortality log dates
-      parsed.mortalityLog = (parsed.mortalityLog || []).map((log: MortalityLog) => ({
-        ...log,
-        date: new Date(log.date),
-      }));
-      // Ensure fish have status field (migration for existing data)
-      parsed.fish = (parsed.fish || []).map((f: Fish) => ({
-        ...f,
-        status: f.status || 'alive',
-      }));
-      return { ...initialState, ...parsed };
-    }
-  } catch (e) {
-    console.error('Failed to load state:', e);
-  }
-  return initialState;
+// Parse dates in the data
+function parseData(data: AppState): AppState {
+  return {
+    ...initialState,
+    ...data,
+    sessions: (data.sessions || []).map((session: TTMSession) => ({
+      ...session,
+      startDate: new Date(session.startDate),
+      transfers: session.transfers.map((t) => ({
+        ...t,
+        scheduledDate: new Date(t.scheduledDate),
+        completedDate: t.completedDate ? new Date(t.completedDate) : undefined,
+      })),
+    })),
+    mortalityLog: (data.mortalityLog || []).map((log: MortalityLog) => ({
+      ...log,
+      date: new Date(log.date),
+    })),
+    fish: (data.fish || []).map((f: Fish) => ({
+      ...f,
+      status: f.status || 'alive',
+    })),
+  };
 }
 
-function saveState(state: AppState) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-  } catch (e) {
-    console.error('Failed to save state:', e);
+// Fetch data from API
+async function fetchData(): Promise<AppState> {
+  const response = await fetch(`${API_URL}/data`);
+  if (!response.ok) {
+    throw new Error(`Failed to fetch data: ${response.statusText}`);
+  }
+  const data = await response.json();
+  return parseData(data);
+}
+
+// Save data to API
+async function saveData(data: AppState): Promise<void> {
+  const response = await fetch(`${API_URL}/data`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to save data: ${response.statusText}`);
   }
 }
 
 export function AppProvider({ children }: { children: ReactNode }) {
-  const [state, dispatch] = useReducer(appReducer, initialState, loadState);
+  const [state, dispatch] = useReducer(appReducer, initialState);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [lastSyncError, setLastSyncError] = useState<string | null>(null);
+  const isInitialLoad = useRef(true);
+  const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  // Load data on mount
   useEffect(() => {
-    saveState(state);
-  }, [state]);
+    async function loadInitialData() {
+      try {
+        const data = await fetchData();
+        dispatch({ type: 'SET_STATE', payload: data });
+        setLastSyncError(null);
+      } catch (error) {
+        console.error('Failed to load data from server:', error);
+        setLastSyncError(error instanceof Error ? error.message : 'Failed to connect to server');
+      } finally {
+        setIsLoading(false);
+        isInitialLoad.current = false;
+      }
+    }
+    loadInitialData();
+  }, []);
+
+  // Save data when state changes (debounced)
+  useEffect(() => {
+    if (isInitialLoad.current || isLoading) return;
+
+    // Clear existing timeout
+    if (saveTimeoutRef.current) {
+      clearTimeout(saveTimeoutRef.current);
+    }
+
+    // Debounce saves to avoid too many API calls
+    saveTimeoutRef.current = setTimeout(async () => {
+      setIsSyncing(true);
+      try {
+        await saveData(state);
+        setLastSyncError(null);
+      } catch (error) {
+        console.error('Failed to save data:', error);
+        setLastSyncError(error instanceof Error ? error.message : 'Failed to save');
+      } finally {
+        setIsSyncing(false);
+      }
+    }, 500);
+
+    return () => {
+      if (saveTimeoutRef.current) {
+        clearTimeout(saveTimeoutRef.current);
+      }
+    };
+  }, [state, isLoading]);
+
+  // Manual refresh function
+  const refresh = useCallback(async () => {
+    setIsSyncing(true);
+    try {
+      const data = await fetchData();
+      dispatch({ type: 'SET_STATE', payload: data });
+      setLastSyncError(null);
+    } catch (error) {
+      console.error('Failed to refresh data:', error);
+      setLastSyncError(error instanceof Error ? error.message : 'Failed to refresh');
+    } finally {
+      setIsSyncing(false);
+    }
+  }, []);
 
   return (
-    <AppContext.Provider value={{ state, dispatch }}>
+    <AppContext.Provider value={{ state, dispatch, isLoading, isSyncing, lastSyncError, refresh }}>
       {children}
     </AppContext.Provider>
   );

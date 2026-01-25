@@ -1,31 +1,54 @@
-# Build stage
-FROM node:20-alpine AS build
+# Build frontend
+FROM node:20-alpine AS frontend-build
 
 WORKDIR /app
 
-# Copy package files
+# Copy frontend package files
 COPY package*.json ./
 
-# Install dependencies
+# Install frontend dependencies
 RUN npm ci
 
-# Copy source code
+# Copy frontend source code
 COPY . .
 
-# Build the app
+# Build the frontend
 RUN npm run build
 
 # Production stage
-FROM nginx:alpine
+FROM node:20-alpine
 
-# Copy custom nginx config
-COPY nginx.conf /etc/nginx/conf.d/default.conf
+# Install nginx
+RUN apk add --no-cache nginx
 
-# Copy built assets from build stage
-COPY --from=build /app/dist /usr/share/nginx/html
+WORKDIR /app
+
+# Copy server files
+COPY server/package*.json ./server/
+RUN cd server && npm ci --production
+
+COPY server/ ./server/
+
+# Copy nginx config
+COPY nginx.conf /etc/nginx/http.d/default.conf
+
+# Copy built frontend
+COPY --from=frontend-build /app/dist /usr/share/nginx/html
+
+# Create data directory
+RUN mkdir -p /app/data
+
+# Create startup script
+RUN echo '#!/bin/sh' > /app/start.sh && \
+    echo 'nginx' >> /app/start.sh && \
+    echo 'cd /app/server && node index.js' >> /app/start.sh && \
+    chmod +x /app/start.sh
 
 # Expose port 80
 EXPOSE 80
 
-# Start nginx
-CMD ["nginx", "-g", "daemon off;"]
+# Set data directory environment variable
+ENV DATA_DIR=/app/data
+
+# Start both nginx and node server
+CMD ["/app/start.sh"]
