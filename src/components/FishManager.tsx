@@ -13,6 +13,8 @@ interface CombinedSpeciesInfo {
   notes?: string;
   retailPrice?: number;
   costPrice?: number;
+  waterLabourCost?: number;
+  markupPercent?: number;
   fromUserDatabase: boolean;
 }
 
@@ -52,6 +54,8 @@ export function FishManager() {
       notes: s.notes,
       retailPrice: s.retailPrice,
       costPrice: s.costPrice,
+      waterLabourCost: s.waterLabourCost,
+      markupPercent: s.markupPercent,
       fromUserDatabase: true,
     }));
 
@@ -65,6 +69,8 @@ export function FishManager() {
           notes: s.notes,
           retailPrice: undefined,
           costPrice: undefined,
+          waterLabourCost: undefined,
+          markupPercent: undefined,
           fromUserDatabase: false,
         });
       }
@@ -138,6 +144,12 @@ export function FishManager() {
       }
       if (fishInfo.costPrice !== undefined) {
         setCostPrice(fishInfo.costPrice.toString());
+      }
+      if (fishInfo.waterLabourCost !== undefined) {
+        setWaterLabourCost(fishInfo.waterLabourCost.toString());
+      }
+      if (fishInfo.markupPercent !== undefined) {
+        setMarkupPercent(fishInfo.markupPercent.toString());
       }
     }
     setShowSpeciesDropdown(false);

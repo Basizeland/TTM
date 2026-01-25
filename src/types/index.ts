@@ -23,6 +23,8 @@ export interface FishSpecies {
   notes?: string;
   retailPrice?: number;      // Default retail price for this species
   costPrice?: number;        // Default cost price for this species
+  waterLabourCost?: number;  // Default water & labour cost (overrides global default)
+  markupPercent?: number;    // Default markup % (overrides global default)
 }
 
 export interface Fish {

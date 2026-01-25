@@ -23,6 +23,8 @@ export function FishDatabase() {
   const [notes, setNotes] = useState('');
   const [retailPrice, setRetailPrice] = useState('');
   const [costPrice, setCostPrice] = useState('');
+  const [waterLabourCost, setWaterLabourCost] = useState('');
+  const [markupPercent, setMarkupPercent] = useState('');
 
   // Get unique categories from user's database
   const userCategories = [...new Set(state.fishSpecies.map((s) => s.category))].sort();
@@ -36,6 +38,8 @@ export function FishDatabase() {
     setNotes('');
     setRetailPrice('');
     setCostPrice('');
+    setWaterLabourCost('');
+    setMarkupPercent('');
     setEditingSpecies(null);
     setShowForm(false);
   };
@@ -55,6 +59,8 @@ export function FishDatabase() {
       notes: notes.trim() || undefined,
       retailPrice: retailPrice ? parseFloat(retailPrice) : undefined,
       costPrice: costPrice ? parseFloat(costPrice) : undefined,
+      waterLabourCost: waterLabourCost ? parseFloat(waterLabourCost) : undefined,
+      markupPercent: markupPercent ? parseFloat(markupPercent) : undefined,
     };
 
     if (editingSpecies) {
@@ -74,6 +80,8 @@ export function FishDatabase() {
     setNotes(species.notes || '');
     setRetailPrice(species.retailPrice?.toString() || '');
     setCostPrice(species.costPrice?.toString() || '');
+    setWaterLabourCost(species.waterLabourCost?.toString() || '');
+    setMarkupPercent(species.markupPercent?.toString() || '');
     setShowForm(true);
   };
 
@@ -128,13 +136,18 @@ export function FishDatabase() {
 
   const calculatePreviewPrice = () => {
     if (!retailPrice) return null;
+    const labour = waterLabourCost ? parseFloat(waterLabourCost) : DEFAULT_WATER_LABOUR_COST;
+    const markup = markupPercent ? parseFloat(markupPercent) : DEFAULT_MARKUP_PERCENT;
     return calculateQTPrice({
       retailPrice: parseFloat(retailPrice),
       costPrice: costPrice ? parseFloat(costPrice) : undefined,
-      waterLabourCost: DEFAULT_WATER_LABOUR_COST,
-      markupPercent: DEFAULT_MARKUP_PERCENT,
+      waterLabourCost: labour,
+      markupPercent: markup,
     });
   };
+
+  const getEffectiveLabour = () => waterLabourCost ? parseFloat(waterLabourCost) : DEFAULT_WATER_LABOUR_COST;
+  const getEffectiveMarkup = () => markupPercent ? parseFloat(markupPercent) : DEFAULT_MARKUP_PERCENT;
 
   return (
     <div className="max-w-4xl mx-auto px-2 sm:px-4 py-4 sm:py-6">
@@ -316,13 +329,43 @@ export function FishDatabase() {
                     className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
                   />
                 </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Water & Labour ($)
+                  </label>
+                  <input
+                    type="number"
+                    value={waterLabourCost}
+                    onChange={(e) => setWaterLabourCost(e.target.value)}
+                    placeholder={DEFAULT_WATER_LABOUR_COST.toString()}
+                    step="0.01"
+                    min="0"
+                    className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                  <p className="text-xs text-gray-400 mt-0.5">Default: ${DEFAULT_WATER_LABOUR_COST}</p>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Markup (%)
+                  </label>
+                  <input
+                    type="number"
+                    value={markupPercent}
+                    onChange={(e) => setMarkupPercent(e.target.value)}
+                    placeholder={DEFAULT_MARKUP_PERCENT.toString()}
+                    step="0.1"
+                    min="0"
+                    className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                  <p className="text-xs text-gray-400 mt-0.5">Default: {DEFAULT_MARKUP_PERCENT}%</p>
+                </div>
               </div>
 
               {/* Price Preview */}
               {retailPrice && (
                 <div className="mt-3 p-3 bg-blue-50 rounded-lg">
                   <div className="text-sm text-gray-600">
-                    QT'd Price (with ${DEFAULT_WATER_LABOUR_COST} labour + {DEFAULT_MARKUP_PERCENT}% markup):
+                    QT'd Price (with ${getEffectiveLabour()} labour + {getEffectiveMarkup()}% markup):
                   </div>
                   <div className="text-xl font-bold text-blue-700">
                     ${calculatePreviewPrice()?.toFixed(2)}
@@ -442,13 +485,16 @@ export function FishDatabase() {
                   {species
                     .sort((a, b) => a.name.localeCompare(b.name))
                     .map((s) => {
+                      const effectiveLabour = s.waterLabourCost ?? DEFAULT_WATER_LABOUR_COST;
+                      const effectiveMarkup = s.markupPercent ?? DEFAULT_MARKUP_PERCENT;
                       const qtPrice = s.retailPrice
                         ? calculateQTPrice({
                             retailPrice: s.retailPrice,
-                            waterLabourCost: DEFAULT_WATER_LABOUR_COST,
-                            markupPercent: DEFAULT_MARKUP_PERCENT,
+                            waterLabourCost: effectiveLabour,
+                            markupPercent: effectiveMarkup,
                           })
                         : null;
+                      const hasCustomPricing = s.waterLabourCost !== undefined || s.markupPercent !== undefined;
                       return (
                         <div
                           key={s.id}
@@ -470,6 +516,11 @@ export function FishDatabase() {
                               >
                                 {s.difficulty}
                               </span>
+                              {hasCustomPricing && (
+                                <span className="text-xs px-1.5 py-0.5 rounded bg-purple-100 text-purple-700">
+                                  Custom
+                                </span>
+                              )}
                             </div>
                             {s.notes && (
                               <div className="text-xs text-gray-500 truncate">{s.notes}</div>
@@ -488,6 +539,11 @@ export function FishDatabase() {
                                 {s.costPrice && (
                                   <span className="ml-2 text-gray-400">
                                     Cost: ${s.costPrice.toFixed(2)}
+                                  </span>
+                                )}
+                                {hasCustomPricing && (
+                                  <span className="ml-2 text-purple-500">
+                                    (${effectiveLabour} + {effectiveMarkup}%)
                                   </span>
                                 )}
                               </div>
