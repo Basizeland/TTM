@@ -6,6 +6,13 @@ export interface Owner {
 
 export type FishStatus = 'alive' | 'deceased';
 
+export interface FishPricing {
+  retailPrice?: number;      // Retail price of the fish
+  costPrice?: number;        // Our cost to acquire the fish
+  waterLabourCost: number;   // Water and labour cost (default $15)
+  markupPercent: number;     // Markup percentage (default 25)
+}
+
 export interface Fish {
   id: string;
   species: string;
@@ -13,7 +20,19 @@ export interface Fish {
   ownerId: string;
   notes?: string;
   status: FishStatus;
+  pricing?: FishPricing;
+  isPaid: boolean;           // Whether customer has paid
 }
+
+// Calculate QT'd retail price: (retailPrice + waterLabourCost) * (1 + markupPercent/100)
+export function calculateQTPrice(pricing: FishPricing): number | null {
+  if (pricing.retailPrice === undefined) return null;
+  return (pricing.retailPrice + pricing.waterLabourCost) * (1 + pricing.markupPercent / 100);
+}
+
+// Default pricing values
+export const DEFAULT_WATER_LABOUR_COST = 15;
+export const DEFAULT_MARKUP_PERCENT = 25;
 
 export interface MortalityLog {
   id: string;

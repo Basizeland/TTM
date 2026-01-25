@@ -189,6 +189,7 @@ function parseData(data: AppState): AppState {
     fish: (data.fish || []).map((f: Fish) => ({
       ...f,
       status: f.status || 'alive',
+      isPaid: f.isPaid ?? false,
     })),
   };
 }

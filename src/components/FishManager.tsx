@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { useApp } from '../context/AppContext';
 import type { Fish } from '../types';
+import { calculateQTPrice, DEFAULT_WATER_LABOUR_COST, DEFAULT_MARKUP_PERCENT } from '../types';
 import { generateId } from '../utils/ttm';
 import { FISH_SPECIES, FISH_CATEGORIES, searchFishSpecies, type FishSpeciesInfo } from '../data/fishSpecies';
 
@@ -12,6 +13,13 @@ export function FishManager() {
   const [quantity, setQuantity] = useState(1);
   const [ownerId, setOwnerId] = useState('');
   const [notes, setNotes] = useState('');
+
+  // Pricing fields
+  const [retailPrice, setRetailPrice] = useState<string>('');
+  const [costPrice, setCostPrice] = useState<string>('');
+  const [waterLabourCost, setWaterLabourCost] = useState<string>(DEFAULT_WATER_LABOUR_COST.toString());
+  const [markupPercent, setMarkupPercent] = useState<string>(DEFAULT_MARKUP_PERCENT.toString());
+  const [isPaid, setIsPaid] = useState(false);
 
   // Species search
   const [showSpeciesDropdown, setShowSpeciesDropdown] = useState(false);
@@ -52,6 +60,12 @@ export function FishManager() {
     setEditingFish(null);
     setShowForm(false);
     setSelectedCategory('');
+    // Reset pricing
+    setRetailPrice('');
+    setCostPrice('');
+    setWaterLabourCost(DEFAULT_WATER_LABOUR_COST.toString());
+    setMarkupPercent(DEFAULT_MARKUP_PERCENT.toString());
+    setIsPaid(false);
   };
 
   const handleSpeciesSelect = (fishInfo: FishSpeciesInfo) => {
@@ -66,6 +80,13 @@ export function FishManager() {
     e.preventDefault();
     if (!species.trim() || !ownerId) return;
 
+    const pricing = {
+      retailPrice: retailPrice ? parseFloat(retailPrice) : undefined,
+      costPrice: costPrice ? parseFloat(costPrice) : undefined,
+      waterLabourCost: parseFloat(waterLabourCost) || DEFAULT_WATER_LABOUR_COST,
+      markupPercent: parseFloat(markupPercent) || DEFAULT_MARKUP_PERCENT,
+    };
+
     if (editingFish) {
       dispatch({
         type: 'UPDATE_FISH',
@@ -75,6 +96,8 @@ export function FishManager() {
           quantity,
           ownerId,
           notes: notes.trim() || undefined,
+          pricing,
+          isPaid,
         },
       });
     } else {
@@ -87,6 +110,8 @@ export function FishManager() {
           ownerId,
           notes: notes.trim() || undefined,
           status: 'alive',
+          pricing,
+          isPaid,
         },
       });
     }
@@ -99,6 +124,12 @@ export function FishManager() {
     setQuantity(fish.quantity);
     setOwnerId(fish.ownerId);
     setNotes(fish.notes || '');
+    // Load pricing
+    setRetailPrice(fish.pricing?.retailPrice?.toString() || '');
+    setCostPrice(fish.pricing?.costPrice?.toString() || '');
+    setWaterLabourCost((fish.pricing?.waterLabourCost ?? DEFAULT_WATER_LABOUR_COST).toString());
+    setMarkupPercent((fish.pricing?.markupPercent ?? DEFAULT_MARKUP_PERCENT).toString());
+    setIsPaid(fish.isPaid || false);
     setShowForm(true);
   };
 
@@ -293,6 +324,90 @@ export function FishManager() {
               />
             </div>
 
+            {/* Pricing Section */}
+            <div className="border-t pt-4 mt-4">
+              <h4 className="text-sm font-semibold text-gray-700 mb-3">Pricing</h4>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Retail Price ($)
+                  </label>
+                  <input
+                    type="number"
+                    value={retailPrice}
+                    onChange={(e) => setRetailPrice(e.target.value)}
+                    placeholder="0.00"
+                    step="0.01"
+                    min="0"
+                    className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Our Cost ($)
+                  </label>
+                  <input
+                    type="number"
+                    value={costPrice}
+                    onChange={(e) => setCostPrice(e.target.value)}
+                    placeholder="0.00"
+                    step="0.01"
+                    min="0"
+                    className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Water & Labour ($)
+                  </label>
+                  <input
+                    type="number"
+                    value={waterLabourCost}
+                    onChange={(e) => setWaterLabourCost(e.target.value)}
+                    step="0.01"
+                    min="0"
+                    className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    Markup (%)
+                  </label>
+                  <input
+                    type="number"
+                    value={markupPercent}
+                    onChange={(e) => setMarkupPercent(e.target.value)}
+                    step="0.1"
+                    min="0"
+                    className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+              </div>
+
+              {/* QT'd Price Preview */}
+              {retailPrice && (
+                <div className="mt-3 p-3 bg-green-50 rounded-lg">
+                  <div className="text-sm text-gray-600">QT'd Retail Price:</div>
+                  <div className="text-xl font-bold text-green-700">
+                    ${((parseFloat(retailPrice) + parseFloat(waterLabourCost || '0')) * (1 + parseFloat(markupPercent || '0') / 100)).toFixed(2)}
+                  </div>
+                </div>
+              )}
+
+              {/* Payment Status */}
+              <div className="mt-4">
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={isPaid}
+                    onChange={(e) => setIsPaid(e.target.checked)}
+                    className="w-5 h-5 rounded border-gray-300 text-green-600 focus:ring-green-500"
+                  />
+                  <span className="text-sm font-medium text-gray-700">Customer has paid</span>
+                </label>
+              </div>
+            </div>
+
             <div className="flex gap-3 pt-2">
               <button
                 type="submit"
@@ -365,22 +480,48 @@ export function FishManager() {
               <div className="divide-y">
                 {fish.map((f) => {
                   const status = getSessionStatus(f.id);
+                  const qtPrice = f.pricing ? calculateQTPrice(f.pricing) : null;
                   return (
                     <div
                       key={f.id}
                       className="px-3 sm:px-4 py-2 sm:py-3 flex items-center justify-between gap-2"
                     >
                       <div className="min-w-0 flex-1">
-                        <div className="font-medium text-gray-800 text-sm sm:text-base truncate">
-                          {f.species}
-                          {f.quantity > 1 && (
-                            <span className="ml-2 text-gray-500">
-                              x {f.quantity}
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-medium text-gray-800 text-sm sm:text-base">
+                            {f.species}
+                            {f.quantity > 1 && (
+                              <span className="ml-1 text-gray-500">x {f.quantity}</span>
+                            )}
+                          </span>
+                          {f.isPaid ? (
+                            <span className="px-1.5 py-0.5 text-xs bg-green-100 text-green-700 rounded font-medium">
+                              PAID
                             </span>
-                          )}
+                          ) : qtPrice ? (
+                            <span className="px-1.5 py-0.5 text-xs bg-red-100 text-red-700 rounded font-medium">
+                              UNPAID
+                            </span>
+                          ) : null}
                         </div>
                         {f.notes && (
                           <div className="text-xs sm:text-sm text-gray-500 truncate">{f.notes}</div>
+                        )}
+                        {f.pricing?.retailPrice && (
+                          <div className="text-xs text-gray-500 mt-0.5">
+                            <span className="text-gray-400">Retail:</span> ${f.pricing.retailPrice.toFixed(2)}
+                            {qtPrice && (
+                              <span className="ml-2">
+                                <span className="text-gray-400">QT'd:</span>{' '}
+                                <span className="font-semibold text-green-600">${qtPrice.toFixed(2)}</span>
+                              </span>
+                            )}
+                            {f.pricing.costPrice && (
+                              <span className="ml-2 text-gray-400">
+                                Cost: ${f.pricing.costPrice.toFixed(2)}
+                              </span>
+                            )}
+                          </div>
                         )}
                         {status.inSession && (
                           <div className="text-xs sm:text-sm text-blue-600 truncate">
@@ -389,6 +530,27 @@ export function FishManager() {
                         )}
                       </div>
                       <div className="flex gap-1 sm:gap-2 shrink-0">
+                        {/* Quick toggle payment status */}
+                        {f.pricing?.retailPrice && (
+                          <button
+                            onClick={() => {
+                              dispatch({
+                                type: 'UPDATE_FISH',
+                                payload: { ...f, isPaid: !f.isPaid },
+                              });
+                            }}
+                            className={`p-1.5 sm:p-2 rounded ${
+                              f.isPaid
+                                ? 'text-green-600 hover:bg-green-50'
+                                : 'text-gray-400 hover:text-green-600 hover:bg-green-50'
+                            }`}
+                            title={f.isPaid ? 'Mark as unpaid' : 'Mark as paid'}
+                          >
+                            <svg className="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                            </svg>
+                          </button>
+                        )}
                         <button
                           onClick={() => handleEdit(f)}
                           className="p-1.5 sm:p-2 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded"
