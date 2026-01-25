@@ -1,22 +1,23 @@
 interface HeaderProps {
-  activeTab: 'dashboard' | 'owners' | 'fish';
-  onTabChange: (tab: 'dashboard' | 'owners' | 'fish') => void;
+  activeTab: 'dashboard' | 'owners' | 'fish' | 'stats';
+  onTabChange: (tab: 'dashboard' | 'owners' | 'fish' | 'stats') => void;
 }
 
 export function Header({ activeTab, onTabChange }: HeaderProps) {
   const tabs = [
-    { id: 'dashboard' as const, label: 'Dashboard' },
-    { id: 'owners' as const, label: 'Owners' },
-    { id: 'fish' as const, label: 'Fish' },
+    { id: 'dashboard' as const, label: 'Dashboard', shortLabel: 'Home' },
+    { id: 'owners' as const, label: 'Owners', shortLabel: 'Owners' },
+    { id: 'fish' as const, label: 'Fish', shortLabel: 'Fish' },
+    { id: 'stats' as const, label: 'Statistics', shortLabel: 'Stats' },
   ];
 
   return (
     <header className="bg-blue-600 text-white shadow-lg">
-      <div className="max-w-7xl mx-auto px-4 py-4">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
+      <div className="max-w-7xl mx-auto px-2 sm:px-4 py-3 sm:py-4">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div className="flex items-center gap-2 sm:gap-3">
             <svg
-              className="w-8 h-8"
+              className="w-6 h-6 sm:w-8 sm:h-8 shrink-0"
               fill="none"
               stroke="currentColor"
               viewBox="0 0 24 24"
@@ -29,23 +30,24 @@ export function Header({ activeTab, onTabChange }: HeaderProps) {
               />
             </svg>
             <div>
-              <h1 className="text-xl font-bold">TTM Quarantine Tracker</h1>
-              <p className="text-blue-200 text-sm">Tank Transfer Method</p>
+              <h1 className="text-lg sm:text-xl font-bold">TTM Tracker</h1>
+              <p className="text-blue-200 text-xs sm:text-sm hidden sm:block">Tank Transfer Method</p>
             </div>
           </div>
 
-          <nav className="flex gap-1">
+          <nav className="flex gap-1 overflow-x-auto pb-1 sm:pb-0">
             {tabs.map((tab) => (
               <button
                 key={tab.id}
                 onClick={() => onTabChange(tab.id)}
-                className={`px-4 py-2 rounded-lg font-medium transition-colors ${
+                className={`px-2 sm:px-4 py-1.5 sm:py-2 rounded-lg font-medium transition-colors text-sm sm:text-base whitespace-nowrap ${
                   activeTab === tab.id
                     ? 'bg-white text-blue-600'
                     : 'text-blue-100 hover:bg-blue-500'
                 }`}
               >
-                {tab.label}
+                <span className="sm:hidden">{tab.shortLabel}</span>
+                <span className="hidden sm:inline">{tab.label}</span>
               </button>
             ))}
           </nav>
