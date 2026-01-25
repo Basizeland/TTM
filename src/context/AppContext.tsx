@@ -1,5 +1,5 @@
 import { createContext, useContext, useReducer, useEffect, useState, useRef, useCallback, type ReactNode } from 'react';
-import type { Owner, Fish, TTMSession, AppState, MortalityLog } from '../types';
+import type { Owner, Fish, TTMSession, AppState, MortalityLog, FishSpecies } from '../types';
 
 type Action =
   | { type: 'SET_STATE'; payload: AppState }
@@ -16,13 +16,17 @@ type Action =
   | { type: 'ADD_FISH_TO_SESSION'; payload: { sessionId: string; fishId: string } }
   | { type: 'REMOVE_FISH_FROM_SESSION'; payload: { sessionId: string; fishId: string } }
   | { type: 'LOG_MORTALITY'; payload: MortalityLog }
-  | { type: 'DELETE_MORTALITY_LOG'; payload: string };
+  | { type: 'DELETE_MORTALITY_LOG'; payload: string }
+  | { type: 'ADD_FISH_SPECIES'; payload: FishSpecies }
+  | { type: 'UPDATE_FISH_SPECIES'; payload: FishSpecies }
+  | { type: 'DELETE_FISH_SPECIES'; payload: string };
 
 const initialState: AppState = {
   owners: [],
   fish: [],
   sessions: [],
   mortalityLog: [],
+  fishSpecies: [],
 };
 
 function appReducer(state: AppState, action: Action): AppState {
@@ -149,6 +153,23 @@ function appReducer(state: AppState, action: Action): AppState {
         mortalityLog: state.mortalityLog.filter((log) => log.id !== action.payload),
       };
 
+    case 'ADD_FISH_SPECIES':
+      return { ...state, fishSpecies: [...state.fishSpecies, action.payload] };
+
+    case 'UPDATE_FISH_SPECIES':
+      return {
+        ...state,
+        fishSpecies: state.fishSpecies.map((s) =>
+          s.id === action.payload.id ? action.payload : s
+        ),
+      };
+
+    case 'DELETE_FISH_SPECIES':
+      return {
+        ...state,
+        fishSpecies: state.fishSpecies.filter((s) => s.id !== action.payload),
+      };
+
     default:
       return state;
   }
@@ -191,6 +212,7 @@ function parseData(data: AppState): AppState {
       status: f.status || 'alive',
       isPaid: f.isPaid ?? false,
     })),
+    fishSpecies: data.fishSpecies || [],
   };
 }
 

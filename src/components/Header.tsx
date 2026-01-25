@@ -1,6 +1,6 @@
 interface HeaderProps {
-  activeTab: 'dashboard' | 'owners' | 'fish' | 'stats';
-  onTabChange: (tab: 'dashboard' | 'owners' | 'fish' | 'stats') => void;
+  activeTab: 'dashboard' | 'owners' | 'fish' | 'database' | 'stats';
+  onTabChange: (tab: 'dashboard' | 'owners' | 'fish' | 'database' | 'stats') => void;
 }
 
 export function Header({ activeTab, onTabChange }: HeaderProps) {
@@ -8,6 +8,7 @@ export function Header({ activeTab, onTabChange }: HeaderProps) {
     { id: 'dashboard' as const, label: 'Dashboard', shortLabel: 'Home' },
     { id: 'owners' as const, label: 'Owners', shortLabel: 'Owners' },
     { id: 'fish' as const, label: 'Fish', shortLabel: 'Fish' },
+    { id: 'database' as const, label: 'Fish Database', shortLabel: 'DB' },
     { id: 'stats' as const, label: 'Statistics', shortLabel: 'Stats' },
   ];
 

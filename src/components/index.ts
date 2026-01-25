@@ -5,4 +5,5 @@ export { NewSessionModal } from './NewSessionModal';
 export { SessionDetailModal } from './SessionDetailModal';
 export { OwnerManager } from './OwnerManager';
 export { FishManager } from './FishManager';
+export { FishDatabase } from './FishDatabase';
 export { Statistics } from './Statistics';

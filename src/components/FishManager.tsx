@@ -1,9 +1,20 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useMemo } from 'react';
 import { useApp } from '../context/AppContext';
-import type { Fish } from '../types';
+import type { Fish, FishSpecies } from '../types';
 import { calculateQTPrice, DEFAULT_WATER_LABOUR_COST, DEFAULT_MARKUP_PERCENT } from '../types';
 import { generateId } from '../utils/ttm';
-import { FISH_SPECIES, FISH_CATEGORIES, searchFishSpecies, type FishSpeciesInfo } from '../data/fishSpecies';
+import { FISH_SPECIES as DEFAULT_FISH_SPECIES, FISH_CATEGORIES } from '../data/fishSpecies';
+
+// Combined species info type (for both user database and default)
+interface CombinedSpeciesInfo {
+  name: string;
+  category: string;
+  difficulty: string;
+  notes?: string;
+  retailPrice?: number;
+  costPrice?: number;
+  fromUserDatabase: boolean;
+}
 
 export function FishManager() {
   const { state, dispatch } = useApp();
@@ -23,10 +34,52 @@ export function FishManager() {
 
   // Species search
   const [showSpeciesDropdown, setShowSpeciesDropdown] = useState(false);
-  const [speciesResults, setSpeciesResults] = useState<FishSpeciesInfo[]>([]);
+  const [speciesResults, setSpeciesResults] = useState<CombinedSpeciesInfo[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<string>('');
   const speciesInputRef = useRef<HTMLInputElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
+
+  // Combine user database species with defaults (user database takes priority)
+  const allSpecies = useMemo((): CombinedSpeciesInfo[] => {
+    const userSpeciesMap = new Map<string, FishSpecies>();
+    state.fishSpecies.forEach((s) => userSpeciesMap.set(s.name.toLowerCase(), s));
+
+    // Start with user database species
+    const combined: CombinedSpeciesInfo[] = state.fishSpecies.map((s) => ({
+      name: s.name,
+      category: s.category,
+      difficulty: s.difficulty,
+      notes: s.notes,
+      retailPrice: s.retailPrice,
+      costPrice: s.costPrice,
+      fromUserDatabase: true,
+    }));
+
+    // Add default species that aren't in user database
+    DEFAULT_FISH_SPECIES.forEach((s) => {
+      if (!userSpeciesMap.has(s.name.toLowerCase())) {
+        combined.push({
+          name: s.name,
+          category: s.category,
+          difficulty: s.difficulty,
+          notes: s.notes,
+          retailPrice: undefined,
+          costPrice: undefined,
+          fromUserDatabase: false,
+        });
+      }
+    });
+
+    return combined.sort((a, b) => a.name.localeCompare(b.name));
+  }, [state.fishSpecies]);
+
+  // Get all unique categories
+  const allCategories = useMemo(() => {
+    const cats = new Set<string>();
+    allSpecies.forEach((s) => cats.add(s.category));
+    FISH_CATEGORIES.forEach((c) => cats.add(c));
+    return [...cats].sort();
+  }, [allSpecies]);
 
   // Close dropdown when clicking outside
   useEffect(() => {
@@ -41,16 +94,21 @@ export function FishManager() {
 
   // Search species when typing
   useEffect(() => {
+    let results: CombinedSpeciesInfo[];
     if (species.length > 0) {
-      const results = searchFishSpecies(species);
-      setSpeciesResults(results.slice(0, 10));
+      const query = species.toLowerCase();
+      results = allSpecies.filter(
+        (s) =>
+          s.name.toLowerCase().includes(query) ||
+          s.category.toLowerCase().includes(query)
+      );
     } else if (selectedCategory) {
-      const results = FISH_SPECIES.filter((f) => f.category === selectedCategory);
-      setSpeciesResults(results);
+      results = allSpecies.filter((s) => s.category === selectedCategory);
     } else {
-      setSpeciesResults(FISH_SPECIES.slice(0, 10));
+      results = allSpecies;
     }
-  }, [species, selectedCategory]);
+    setSpeciesResults(results.slice(0, 15));
+  }, [species, selectedCategory, allSpecies]);
 
   const resetForm = () => {
     setSpecies('');
@@ -68,10 +126,19 @@ export function FishManager() {
     setIsPaid(false);
   };
 
-  const handleSpeciesSelect = (fishInfo: FishSpeciesInfo) => {
+  const handleSpeciesSelect = (fishInfo: CombinedSpeciesInfo) => {
     setSpecies(fishInfo.name);
     if (fishInfo.notes && !notes) {
       setNotes(fishInfo.notes);
+    }
+    // Auto-populate pricing from user database if available
+    if (fishInfo.fromUserDatabase) {
+      if (fishInfo.retailPrice !== undefined) {
+        setRetailPrice(fishInfo.retailPrice.toString());
+      }
+      if (fishInfo.costPrice !== undefined) {
+        setCostPrice(fishInfo.costPrice.toString());
+      }
     }
     setShowSpeciesDropdown(false);
   };
@@ -239,7 +306,7 @@ export function FishManager() {
                           className="w-full text-sm border rounded px-2 py-1"
                         >
                           <option value="">All Categories</option>
-                          {FISH_CATEGORIES.map((cat) => (
+                          {allCategories.map((cat) => (
                             <option key={cat} value={cat}>{cat}</option>
                           ))}
                         </select>
@@ -254,13 +321,27 @@ export function FishManager() {
                             key={fishInfo.name}
                             type="button"
                             onClick={() => handleSpeciesSelect(fishInfo)}
-                            className="w-full text-left px-3 py-2 hover:bg-blue-50 flex justify-between items-center gap-2"
+                            className={`w-full text-left px-3 py-2 hover:bg-blue-50 flex justify-between items-center gap-2 ${
+                              fishInfo.fromUserDatabase ? 'bg-green-50/50' : ''
+                            }`}
                           >
-                            <div>
-                              <div className="font-medium text-sm">{fishInfo.name}</div>
-                              <div className="text-xs text-gray-500">{fishInfo.category}</div>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-2">
+                                <span className="font-medium text-sm">{fishInfo.name}</span>
+                                {fishInfo.fromUserDatabase && fishInfo.retailPrice && (
+                                  <span className="text-xs text-green-600 font-medium">
+                                    ${fishInfo.retailPrice.toFixed(0)}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-xs text-gray-500 flex items-center gap-1">
+                                {fishInfo.category}
+                                {fishInfo.fromUserDatabase && (
+                                  <span className="text-green-600">• In Database</span>
+                                )}
+                              </div>
                             </div>
-                            <span className={`text-xs px-2 py-0.5 rounded ${
+                            <span className={`text-xs px-2 py-0.5 rounded shrink-0 ${
                               fishInfo.difficulty === 'easy' ? 'bg-green-100 text-green-700' :
                               fishInfo.difficulty === 'moderate' ? 'bg-yellow-100 text-yellow-700' :
                               fishInfo.difficulty === 'difficult' ? 'bg-orange-100 text-orange-700' :

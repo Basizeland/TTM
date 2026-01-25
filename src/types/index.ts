@@ -5,12 +5,24 @@ export interface Owner {
 }
 
 export type FishStatus = 'alive' | 'deceased';
+export type FishDifficulty = 'easy' | 'moderate' | 'difficult' | 'expert';
 
 export interface FishPricing {
   retailPrice?: number;      // Retail price of the fish
   costPrice?: number;        // Our cost to acquire the fish
   waterLabourCost: number;   // Water and labour cost (default $15)
   markupPercent: number;     // Markup percentage (default 25)
+}
+
+// Editable fish species database entry
+export interface FishSpecies {
+  id: string;
+  name: string;
+  category: string;
+  difficulty: FishDifficulty;
+  notes?: string;
+  retailPrice?: number;      // Default retail price for this species
+  costPrice?: number;        // Default cost price for this species
 }
 
 export interface Fish {
@@ -81,6 +93,7 @@ export interface AppState {
   fish: Fish[];
   sessions: TTMSession[];
   mortalityLog: MortalityLog[];
+  fishSpecies: FishSpecies[];  // Editable fish species database
 }
 
 export const DEFAULT_OWNER_COLORS = [

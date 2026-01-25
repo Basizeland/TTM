@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { AppProvider, useApp } from './context/AppContext';
-import { Header, Dashboard, OwnerManager, FishManager, Statistics } from './components';
+import { Header, Dashboard, OwnerManager, FishManager, FishDatabase, Statistics } from './components';
 
-type Tab = 'dashboard' | 'owners' | 'fish' | 'stats';
+type Tab = 'dashboard' | 'owners' | 'fish' | 'database' | 'stats';
 
 function AppContent() {
   const [activeTab, setActiveTab] = useState<Tab>('dashboard');
@@ -52,6 +52,7 @@ function AppContent() {
         {activeTab === 'dashboard' && <Dashboard />}
         {activeTab === 'owners' && <OwnerManager />}
         {activeTab === 'fish' && <FishManager />}
+        {activeTab === 'database' && <FishDatabase />}
         {activeTab === 'stats' && <Statistics />}
       </main>
     </div>
