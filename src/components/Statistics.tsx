@@ -1,73 +1,15 @@
 import { useApp } from '../context/AppContext';
 import { formatDate } from '../utils/ttm';
-
-interface SpeciesStats {
-  species: string;
-  totalQuarantined: number;
-  totalDied: number;
-  survivalRate: number;
-  sessions: number;
-}
+import { calculateQuarantineStatistics } from '../utils/statistics';
 
 export function Statistics() {
   const { state } = useApp();
-
-  // Calculate statistics by species
-  const speciesStats: Record<string, SpeciesStats> = {};
-
-  // Count fish that have been in sessions (current + completed)
-  state.sessions.forEach((session) => {
-    session.fishIds.forEach((fishId) => {
-      const fish = state.fish.find((f) => f.id === fishId);
-      if (fish) {
-        if (!speciesStats[fish.species]) {
-          speciesStats[fish.species] = {
-            species: fish.species,
-            totalQuarantined: 0,
-            totalDied: 0,
-            survivalRate: 100,
-            sessions: 0,
-          };
-        }
-        speciesStats[fish.species].totalQuarantined += fish.quantity;
-        speciesStats[fish.species].sessions += 1;
-      }
-    });
-  });
-
-  // Add mortality data
-  state.mortalityLog.forEach((log) => {
-    if (!speciesStats[log.species]) {
-      speciesStats[log.species] = {
-        species: log.species,
-        totalQuarantined: log.quantity,
-        totalDied: 0,
-        survivalRate: 100,
-        sessions: 1,
-      };
-    }
-    speciesStats[log.species].totalDied += log.quantity;
-  });
-
-  // Calculate survival rates
-  Object.values(speciesStats).forEach((stats) => {
-    if (stats.totalQuarantined > 0) {
-      stats.survivalRate = Math.round(
-        ((stats.totalQuarantined - stats.totalDied) / stats.totalQuarantined) * 100
-      );
-    }
-  });
-
-  const sortedStats = Object.values(speciesStats).sort(
-    (a, b) => b.totalQuarantined - a.totalQuarantined
-  );
-
-  // Overall stats
-  const totalFishQuarantined = sortedStats.reduce((sum, s) => sum + s.totalQuarantined, 0);
-  const totalDeaths = sortedStats.reduce((sum, s) => sum + s.totalDied, 0);
-  const overallSurvivalRate = totalFishQuarantined > 0
-    ? Math.round(((totalFishQuarantined - totalDeaths) / totalFishQuarantined) * 100)
-    : 100;
+  const {
+    species: sortedStats,
+    totalFishQuarantined,
+    totalDeaths,
+    overallSurvivalRate,
+  } = calculateQuarantineStatistics(state);
   const totalSessions = state.sessions.length;
   const completedSessions = state.sessions.filter((s) => s.status === 'completed').length;
 

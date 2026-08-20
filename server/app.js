@@ -1,0 +1,183 @@
+import express from 'express';
+import helmet from 'helmet';
+import rateLimit from 'express-rate-limit';
+import { z } from 'zod';
+import { openDatabase, readState, getRevision, executeCommand, importLegacyData } from './database.js';
+import { actionSchema, DomainError, roleCanRunAction } from './domain.js';
+import {
+  authenticate,
+  createSession,
+  createUser,
+  deleteSession,
+  ensureBootstrapAdmin,
+  getSessionUser,
+  parseCookies,
+} from './auth.js';
+
+const loginSchema = z.object({
+  username: z.string().trim().min(1).max(100),
+  password: z.string().min(12).max(500),
+}).strict();
+
+const commandSchema = z.object({
+  expectedRevision: z.number().int().nonnegative(),
+  action: actionSchema,
+}).strict();
+
+const createUserSchema = z.object({
+  username: z.string().trim().min(1).max(100),
+  password: z.string().min(12).max(500),
+  role: z.enum(['viewer', 'technician', 'manager', 'admin']),
+}).strict();
+
+export function createApp(options = {}) {
+  if (options.bootstrapAdmin?.password?.length < 12) {
+    throw new Error('Bootstrap administrator password must be at least 12 characters');
+  }
+  const db = openDatabase(options.databasePath || ':memory:');
+  importLegacyData(db, options.legacyDataPath);
+  ensureBootstrapAdmin(db, options.bootstrapAdmin);
+
+  const app = express();
+  app.disable('x-powered-by');
+  app.set('trust proxy', 'loopback');
+  app.use(helmet());
+  app.use(express.json({ limit: '256kb' }));
+  app.use((req, res, next) => {
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
+      const origin = req.get('origin');
+      if (origin) {
+        try {
+          if (new URL(origin).host !== req.get('host')) {
+            return res.status(403).json({ error: 'Cross-origin request rejected' });
+          }
+        } catch {
+          return res.status(403).json({ error: 'Cross-origin request rejected' });
+        }
+      }
+    }
+    return next();
+  });
+
+  const loginLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: options.loginRateLimit ?? 20,
+    standardHeaders: true,
+    legacyHeaders: false,
+  });
+
+  app.post('/api/auth/login', loginLimiter, (req, res) => {
+    const parsed = loginSchema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: 'Invalid login request' });
+    const user = authenticate(db, parsed.data.username, parsed.data.password);
+    if (!user) return res.status(401).json({ error: 'Invalid username or password' });
+    const session = createSession(db, user.id);
+    const secure = options.secureCookies !== false;
+    res.cookie('ttm_session', session.token, {
+      httpOnly: true,
+      sameSite: 'strict',
+      secure,
+      expires: session.expiresAt,
+      path: '/',
+    });
+    return res.json({ user });
+  });
+
+  app.get('/api/health', (_req, res) => {
+    res.json({ status: 'ok', timestamp: new Date().toISOString() });
+  });
+
+  app.use('/api', (req, res, next) => {
+    const token = parseCookies(req.headers.cookie).ttm_session;
+    const user = getSessionUser(db, token);
+    if (!user) return res.status(401).json({ error: 'Authentication required' });
+    req.user = user;
+    req.sessionToken = token;
+    return next();
+  });
+
+  app.get('/api/auth/me', (req, res) => {
+    res.json({ user: req.user });
+  });
+
+  app.post('/api/auth/logout', (req, res) => {
+    deleteSession(db, req.sessionToken);
+    res.clearCookie('ttm_session', { path: '/' });
+    res.status(204).end();
+  });
+
+  app.get('/api/data', (_req, res) => {
+    res.json({ state: readState(db), revision: getRevision(db) });
+  });
+
+  app.get('/api/users', (req, res) => {
+    if (req.user.role !== 'admin') return res.status(403).json({ error: 'Administrator role required' });
+    const users = db.prepare(`
+      SELECT id, username, role, active, created_at AS createdAt
+      FROM users ORDER BY username COLLATE NOCASE
+    `).all().map((user) => ({ ...user, active: Boolean(user.active) }));
+    res.json({ users });
+  });
+
+  app.post('/api/users', (req, res) => {
+    if (req.user.role !== 'admin') return res.status(403).json({ error: 'Administrator role required' });
+    const parsed = createUserSchema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: 'Invalid user' });
+    try {
+      const user = db.transaction(() => {
+        const created = createUser(db, parsed.data);
+        db.prepare(`
+          INSERT INTO audit_log(actor_user_id, action, entity_type, entity_id, details, created_at)
+          VALUES (?, 'CREATE_USER', 'user', ?, ?, ?)
+        `).run(
+          req.user.id,
+          created.id,
+          JSON.stringify({ username: created.username, role: created.role }),
+          new Date().toISOString(),
+        );
+        return created;
+      })();
+      return res.status(201).json({ user });
+    } catch (error) {
+      if (error?.code === 'SQLITE_CONSTRAINT_UNIQUE') {
+        return res.status(409).json({ error: 'Username already exists' });
+      }
+      throw error;
+    }
+  });
+
+  app.post('/api/commands', (req, res) => {
+    const parsed = commandSchema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: 'Invalid command', issues: parsed.error.issues });
+    if (!roleCanRunAction(req.user.role, parsed.data.action.type)) {
+      return res.status(403).json({ error: 'Insufficient permissions' });
+    }
+    try {
+      const result = executeCommand(
+        db,
+        parsed.data.expectedRevision,
+        parsed.data.action,
+        req.user,
+      );
+      if (result.conflict) {
+        return res.status(409).json({
+          error: 'Revision conflict',
+          revision: result.revision,
+          state: result.state,
+        });
+      }
+      return res.json(result);
+    } catch (error) {
+      if (error instanceof DomainError) return res.status(error.status).json({ error: error.message });
+      throw error;
+    }
+  });
+
+  return {
+    app,
+    db,
+    close() {
+      db.close();
+    },
+  };
+}

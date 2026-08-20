@@ -3,11 +3,13 @@ import { useApp } from '../context/AppContext';
 import { SessionCard } from './SessionCard';
 import { NewSessionModal } from './NewSessionModal';
 import { getNextTransfer, getTimeUntilTransfer } from '../utils/ttm';
+import { useNow } from '../hooks/useNow';
 
 export function Dashboard() {
   const { state } = useApp();
   const [showNewSession, setShowNewSession] = useState(false);
   const [filter, setFilter] = useState<'all' | 'active' | 'completed'>('all');
+  const now = useNow();
 
   const activeSessions = state.sessions.filter((s) => s.status === 'active');
   const completedSessions = state.sessions.filter((s) => s.status === 'completed');
@@ -22,7 +24,7 @@ export function Dashboard() {
     .map((session) => {
       const nextTransfer = getNextTransfer(session);
       if (!nextTransfer) return null;
-      const time = getTimeUntilTransfer(nextTransfer);
+      const time = getTimeUntilTransfer(nextTransfer, now);
       if (time.isOverdue || time.hours < 6) {
         return { session, transfer: nextTransfer, time };
       }

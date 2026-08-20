@@ -1,5 +1,5 @@
 # Build frontend
-FROM node:20-alpine AS frontend-build
+FROM node:22-alpine AS frontend-build
 
 WORKDIR /app
 
@@ -16,7 +16,7 @@ COPY . .
 RUN npm run build
 
 # Production stage
-FROM node:20-alpine
+FROM node:22-alpine
 
 # Install nginx
 RUN apk add --no-cache nginx
@@ -25,7 +25,9 @@ WORKDIR /app
 
 # Copy server files
 COPY server/package*.json ./server/
-RUN cd server && npm ci --omit=dev
+RUN apk add --no-cache --virtual .server-build-deps python3 make g++ && \
+    cd server && npm ci --omit=dev && \
+    apk del .server-build-deps
 
 COPY server/ ./server/
 
@@ -47,8 +49,12 @@ RUN echo '#!/bin/sh' > /app/start.sh && \
 # Expose port 80
 EXPOSE 80
 
-# Set data directory environment variable
+# Set runtime environment
 ENV DATA_DIR=/app/data
+ENV NODE_ENV=production
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+  CMD wget -qO- http://127.0.0.1/api/health >/dev/null || exit 1
 
 # Start both nginx and node server
 CMD ["/app/start.sh"]

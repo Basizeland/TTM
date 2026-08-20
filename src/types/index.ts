@@ -31,6 +31,7 @@ export interface Fish {
   id: string;
   species: string;
   quantity: number;
+  initialQuantity?: number;   // Immutable intake quantity for historical statistics
   ownerId: string;
   notes?: string;
   status: FishStatus;
@@ -68,13 +69,29 @@ export interface Tub {
 
 export type TransferStatus = 'pending' | 'completed' | 'overdue';
 
+export interface TransferMovement {
+  fishId: string;
+  sourceTubId: string;
+  destinationTubId: string;
+}
+
+export interface TransferChecklist {
+  destinationReady: boolean;
+  parametersMatched: boolean;
+  equipmentReady: boolean;
+}
+
 export interface Transfer {
   id: string;
   scheduledDate: Date;
   completedDate?: Date;
+  actualStartDate?: Date;
   status: TransferStatus;
   notes?: string;
   hydrogenPeroxideBath: boolean;
+  movements?: TransferMovement[];
+  completedByUserId?: string;
+  checklist?: TransferChecklist;
 }
 
 export interface TTMSession {

@@ -1,7 +1,10 @@
-import { createContext, useContext, useReducer, useEffect, useState, useRef, useCallback, type ReactNode } from 'react';
-import type { Owner, Fish, TTMSession, AppState, MortalityLog, FishSpecies } from '../types';
+/* Context modules intentionally export both provider and consumer hook. */
+/* eslint-disable react-refresh/only-export-components */
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import type { Owner, Fish, TTMSession, AppState, MortalityLog, FishSpecies, TransferChecklist, TransferMovement } from '../types';
+import { apiClient, AuthenticationError, RevisionConflictError, type AuthUser } from '../api/client';
 
-type Action =
+export type Action =
   | { type: 'SET_STATE'; payload: AppState }
   | { type: 'ADD_OWNER'; payload: Owner }
   | { type: 'UPDATE_OWNER'; payload: Owner }
@@ -10,12 +13,19 @@ type Action =
   | { type: 'UPDATE_FISH'; payload: Fish }
   | { type: 'DELETE_FISH'; payload: string }
   | { type: 'ADD_SESSION'; payload: TTMSession }
-  | { type: 'UPDATE_SESSION'; payload: TTMSession }
   | { type: 'DELETE_SESSION'; payload: string }
-  | { type: 'COMPLETE_TRANSFER'; payload: { sessionId: string; transferId: string } }
+  | { type: 'ASSIGN_FISH_TO_TUB'; payload: { sessionId: string; fishId: string; tubId: string | null } }
+  | { type: 'COMPLETE_TRANSFER'; payload: {
+      sessionId: string;
+      transferId: string;
+      actualStartDate: Date;
+      movements: TransferMovement[];
+      checklist: TransferChecklist;
+      notes?: string;
+    } }
   | { type: 'ADD_FISH_TO_SESSION'; payload: { sessionId: string; fishId: string } }
   | { type: 'REMOVE_FISH_FROM_SESSION'; payload: { sessionId: string; fishId: string } }
-  | { type: 'LOG_MORTALITY'; payload: MortalityLog }
+  | { type: 'RECORD_MORTALITY'; payload: MortalityLog }
   | { type: 'DELETE_MORTALITY_LOG'; payload: string }
   | { type: 'ADD_FISH_SPECIES'; payload: FishSpecies }
   | { type: 'UPDATE_FISH_SPECIES'; payload: FishSpecies }
@@ -29,167 +39,23 @@ const initialState: AppState = {
   fishSpecies: [],
 };
 
-function appReducer(state: AppState, action: Action): AppState {
-  switch (action.type) {
-    case 'SET_STATE':
-      return action.payload;
-
-    case 'ADD_OWNER':
-      return { ...state, owners: [...state.owners, action.payload] };
-
-    case 'UPDATE_OWNER':
-      return {
-        ...state,
-        owners: state.owners.map((o) =>
-          o.id === action.payload.id ? action.payload : o
-        ),
-      };
-
-    case 'DELETE_OWNER':
-      return {
-        ...state,
-        owners: state.owners.filter((o) => o.id !== action.payload),
-      };
-
-    case 'ADD_FISH':
-      return { ...state, fish: [...state.fish, action.payload] };
-
-    case 'UPDATE_FISH':
-      return {
-        ...state,
-        fish: state.fish.map((f) =>
-          f.id === action.payload.id ? action.payload : f
-        ),
-      };
-
-    case 'DELETE_FISH':
-      return {
-        ...state,
-        fish: state.fish.filter((f) => f.id !== action.payload),
-      };
-
-    case 'ADD_SESSION':
-      return { ...state, sessions: [...state.sessions, action.payload] };
-
-    case 'UPDATE_SESSION':
-      return {
-        ...state,
-        sessions: state.sessions.map((s) =>
-          s.id === action.payload.id ? action.payload : s
-        ),
-      };
-
-    case 'DELETE_SESSION':
-      return {
-        ...state,
-        sessions: state.sessions.filter((s) => s.id !== action.payload),
-      };
-
-    case 'COMPLETE_TRANSFER':
-      return {
-        ...state,
-        sessions: state.sessions.map((session) => {
-          if (session.id !== action.payload.sessionId) return session;
-
-          const updatedTransfers = session.transfers.map((transfer) => {
-            if (transfer.id !== action.payload.transferId) return transfer;
-            return {
-              ...transfer,
-              status: 'completed' as const,
-              completedDate: new Date(),
-            };
-          });
-
-          const allCompleted = updatedTransfers.every(
-            (t) => t.status === 'completed'
-          );
-
-          return {
-            ...session,
-            transfers: updatedTransfers,
-            status: allCompleted ? 'completed' : session.status,
-          };
-        }),
-      };
-
-    case 'ADD_FISH_TO_SESSION':
-      return {
-        ...state,
-        sessions: state.sessions.map((session) => {
-          if (session.id !== action.payload.sessionId) return session;
-          if (session.fishIds.includes(action.payload.fishId)) return session;
-          return {
-            ...session,
-            fishIds: [...session.fishIds, action.payload.fishId],
-          };
-        }),
-      };
-
-    case 'REMOVE_FISH_FROM_SESSION':
-      return {
-        ...state,
-        sessions: state.sessions.map((session) => {
-          if (session.id !== action.payload.sessionId) return session;
-          return {
-            ...session,
-            fishIds: session.fishIds.filter((id) => id !== action.payload.fishId),
-            tubs: session.tubs.map((tub) => ({
-              ...tub,
-              fishIds: tub.fishIds.filter((id) => id !== action.payload.fishId),
-            })),
-          };
-        }),
-      };
-
-    case 'LOG_MORTALITY':
-      return {
-        ...state,
-        mortalityLog: [...state.mortalityLog, action.payload],
-      };
-
-    case 'DELETE_MORTALITY_LOG':
-      return {
-        ...state,
-        mortalityLog: state.mortalityLog.filter((log) => log.id !== action.payload),
-      };
-
-    case 'ADD_FISH_SPECIES':
-      return { ...state, fishSpecies: [...state.fishSpecies, action.payload] };
-
-    case 'UPDATE_FISH_SPECIES':
-      return {
-        ...state,
-        fishSpecies: state.fishSpecies.map((s) =>
-          s.id === action.payload.id ? action.payload : s
-        ),
-      };
-
-    case 'DELETE_FISH_SPECIES':
-      return {
-        ...state,
-        fishSpecies: state.fishSpecies.filter((s) => s.id !== action.payload),
-      };
-
-    default:
-      return state;
-  }
-}
+export type LoadStatus = 'loading' | 'loaded' | 'failed' | 'unauthenticated';
 
 interface AppContextType {
   state: AppState;
-  dispatch: React.Dispatch<Action>;
+  dispatch: (action: Exclude<Action, { type: 'SET_STATE' }>) => void;
+  user: AuthUser | null;
+  loadStatus: LoadStatus;
   isLoading: boolean;
   isSyncing: boolean;
   lastSyncError: string | null;
+  login: (username: string, password: string) => Promise<void>;
+  logout: () => Promise<void>;
   refresh: () => Promise<void>;
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
-// API URL - in production this will be the same origin
-const API_URL = import.meta.env.VITE_API_URL || '/api';
-
-// Parse dates in the data
 function parseData(data: AppState): AppState {
   return {
     ...initialState,
@@ -197,120 +63,163 @@ function parseData(data: AppState): AppState {
     sessions: (data.sessions || []).map((session: TTMSession) => ({
       ...session,
       startDate: new Date(session.startDate),
-      transfers: session.transfers.map((t) => ({
-        ...t,
-        scheduledDate: new Date(t.scheduledDate),
-        completedDate: t.completedDate ? new Date(t.completedDate) : undefined,
+      transfers: session.transfers.map((transfer) => ({
+        ...transfer,
+        scheduledDate: new Date(transfer.scheduledDate),
+        completedDate: transfer.completedDate ? new Date(transfer.completedDate) : undefined,
+        actualStartDate: transfer.actualStartDate ? new Date(transfer.actualStartDate) : undefined,
       })),
     })),
     mortalityLog: (data.mortalityLog || []).map((log: MortalityLog) => ({
       ...log,
       date: new Date(log.date),
     })),
-    fish: (data.fish || []).map((f: Fish) => ({
-      ...f,
-      status: f.status || 'alive',
-      isPaid: f.isPaid ?? false,
+    fish: (data.fish || []).map((fish: Fish) => ({
+      ...fish,
+      status: fish.status || 'alive',
+      isPaid: fish.isPaid ?? false,
+      initialQuantity: fish.initialQuantity ?? fish.quantity,
     })),
     fishSpecies: data.fishSpecies || [],
   };
 }
 
-// Fetch data from API
-async function fetchData(): Promise<AppState> {
-  const response = await fetch(`${API_URL}/data`);
-  if (!response.ok) {
-    throw new Error(`Failed to fetch data: ${response.statusText}`);
-  }
-  const data = await response.json();
-  return parseData(data);
-}
-
-// Save data to API
-async function saveData(data: AppState): Promise<void> {
-  const response = await fetch(`${API_URL}/data`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(data),
-  });
-  if (!response.ok) {
-    throw new Error(`Failed to save data: ${response.statusText}`);
-  }
-}
-
 export function AppProvider({ children }: { children: ReactNode }) {
-  const [state, dispatch] = useReducer(appReducer, initialState);
-  const [isLoading, setIsLoading] = useState(true);
+  const [state, setState] = useState<AppState>(initialState);
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [loadStatus, setLoadStatus] = useState<LoadStatus>('loading');
   const [isSyncing, setIsSyncing] = useState(false);
   const [lastSyncError, setLastSyncError] = useState<string | null>(null);
-  const isInitialLoad = useRef(true);
-  const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const revisionRef = useRef(0);
+  const commandQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const queuedCountRef = useRef(0);
+  const hasQueueErrorRef = useRef(false);
 
-  // Load data on mount
-  useEffect(() => {
-    async function loadInitialData() {
-      try {
-        const data = await fetchData();
-        dispatch({ type: 'SET_STATE', payload: data });
-        setLastSyncError(null);
-      } catch (error) {
-        console.error('Failed to load data from server:', error);
-        setLastSyncError(error instanceof Error ? error.message : 'Failed to connect to server');
-      } finally {
-        setIsLoading(false);
-        isInitialLoad.current = false;
-      }
-    }
-    loadInitialData();
+  const loadSnapshot = useCallback(async () => {
+    const snapshot = await apiClient.loadData();
+    revisionRef.current = snapshot.revision;
+    setState(parseData(snapshot.state));
+    setLoadStatus('loaded');
+    hasQueueErrorRef.current = false;
+    setLastSyncError(null);
   }, []);
 
-  // Save data when state changes (debounced)
   useEffect(() => {
-    if (isInitialLoad.current || isLoading) return;
-
-    // Clear existing timeout
-    if (saveTimeoutRef.current) {
-      clearTimeout(saveTimeoutRef.current);
-    }
-
-    // Debounce saves to avoid too many API calls
-    saveTimeoutRef.current = setTimeout(async () => {
-      setIsSyncing(true);
+    let cancelled = false;
+    async function initialize() {
       try {
-        await saveData(state);
-        setLastSyncError(null);
+        const currentUser = await apiClient.me();
+        if (cancelled) return;
+        setUser(currentUser);
+        await loadSnapshot();
       } catch (error) {
-        console.error('Failed to save data:', error);
-        setLastSyncError(error instanceof Error ? error.message : 'Failed to save');
+        if (cancelled) return;
+        if (error instanceof AuthenticationError) {
+          setUser(null);
+          setLoadStatus('unauthenticated');
+        } else {
+          setLoadStatus('failed');
+          setLastSyncError(error instanceof Error ? error.message : 'Failed to load data');
+        }
+      }
+    }
+    initialize();
+    return () => { cancelled = true; };
+  }, [loadSnapshot]);
+
+  const login = useCallback(async (username: string, password: string) => {
+    setLoadStatus('loading');
+    setLastSyncError(null);
+    try {
+      const authenticatedUser = await apiClient.login(username, password);
+      setUser(authenticatedUser);
+      await loadSnapshot();
+    } catch (error) {
+      setLoadStatus('unauthenticated');
+      throw error;
+    }
+  }, [loadSnapshot]);
+
+  const logout = useCallback(async () => {
+    await commandQueueRef.current;
+    await apiClient.logout();
+    setUser(null);
+    setState(initialState);
+    revisionRef.current = 0;
+    setLoadStatus('unauthenticated');
+    setLastSyncError(null);
+  }, []);
+
+  const dispatch = useCallback((action: Exclude<Action, { type: 'SET_STATE' }>) => {
+    if (user?.role === 'viewer') {
+      setLastSyncError('This account is read-only.');
+      return;
+    }
+    if (loadStatus !== 'loaded') {
+      setLastSyncError('Data is not loaded; the action was not sent.');
+      return;
+    }
+    queuedCountRef.current += 1;
+    setIsSyncing(true);
+    commandQueueRef.current = commandQueueRef.current.then(async () => {
+      try {
+        const snapshot = await apiClient.command(action, revisionRef.current);
+        revisionRef.current = snapshot.revision;
+        setState(parseData(snapshot.state));
+        if (!hasQueueErrorRef.current) setLastSyncError(null);
+      } catch (error) {
+        hasQueueErrorRef.current = true;
+        if (error instanceof RevisionConflictError) {
+          revisionRef.current = error.revision;
+          setState(parseData(error.state));
+        }
+        if (error instanceof AuthenticationError) {
+          setUser(null);
+          setLoadStatus('unauthenticated');
+        }
+        setLastSyncError(error instanceof Error ? error.message : 'Failed to save action');
       } finally {
-        setIsSyncing(false);
+        queuedCountRef.current -= 1;
+        if (queuedCountRef.current === 0) setIsSyncing(false);
       }
-    }, 500);
+    });
+  }, [loadStatus, user]);
 
-    return () => {
-      if (saveTimeoutRef.current) {
-        clearTimeout(saveTimeoutRef.current);
-      }
-    };
-  }, [state, isLoading]);
-
-  // Manual refresh function
   const refresh = useCallback(async () => {
     setIsSyncing(true);
     try {
-      const data = await fetchData();
-      dispatch({ type: 'SET_STATE', payload: data });
-      setLastSyncError(null);
+      await commandQueueRef.current;
+      if (!user) {
+        const currentUser = await apiClient.me();
+        setUser(currentUser);
+      }
+      await loadSnapshot();
     } catch (error) {
-      console.error('Failed to refresh data:', error);
+      if (error instanceof AuthenticationError) {
+        setUser(null);
+        setLoadStatus('unauthenticated');
+      } else {
+        setLoadStatus('failed');
+      }
       setLastSyncError(error instanceof Error ? error.message : 'Failed to refresh');
     } finally {
       setIsSyncing(false);
     }
-  }, []);
+  }, [loadSnapshot, user]);
 
   return (
-    <AppContext.Provider value={{ state, dispatch, isLoading, isSyncing, lastSyncError, refresh }}>
+    <AppContext.Provider value={{
+      state,
+      dispatch,
+      user,
+      loadStatus,
+      isLoading: loadStatus === 'loading',
+      isSyncing,
+      lastSyncError,
+      login,
+      logout,
+      refresh,
+    }}>
       {children}
     </AppContext.Provider>
   );
@@ -318,8 +227,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
 export function useApp() {
   const context = useContext(AppContext);
-  if (!context) {
-    throw new Error('useApp must be used within AppProvider');
-  }
+  if (!context) throw new Error('useApp must be used within AppProvider');
   return context;
 }

@@ -10,6 +10,7 @@ import {
   getTransferStatus,
 } from '../utils/ttm';
 import { SessionDetailModal } from './SessionDetailModal';
+import { useNow } from '../hooks/useNow';
 
 interface SessionCardProps {
   session: TTMSession;
@@ -18,20 +19,17 @@ interface SessionCardProps {
 export function SessionCard({ session }: SessionCardProps) {
   const { state, dispatch } = useApp();
   const [showDetail, setShowDetail] = useState(false);
+  const now = useNow();
 
   const progress = getSessionProgress(session);
   const nextTransfer = getNextTransfer(session);
-  const timeUntil = nextTransfer ? getTimeUntilTransfer(nextTransfer) : null;
+  const timeUntil = nextTransfer ? getTimeUntilTransfer(nextTransfer, now) : null;
   const endDate = getEstimatedEndDate(session);
 
   const sessionFish = state.fish.filter((f) => session.fishIds.includes(f.id));
 
   const handleCompleteTransfer = () => {
-    if (!nextTransfer) return;
-    dispatch({
-      type: 'COMPLETE_TRANSFER',
-      payload: { sessionId: session.id, transferId: nextTransfer.id },
-    });
+    setShowDetail(true);
   };
 
   return (
@@ -87,13 +85,13 @@ export function SessionCard({ session }: SessionCardProps) {
                 onClick={handleCompleteTransfer}
                 className="text-sm bg-green-100 text-green-700 px-3 py-1 rounded hover:bg-green-200"
               >
-                Complete Transfer
+                Perform Transfer
               </button>
             )}
           </div>
           <div className="flex gap-2">
             {session.transfers.map((transfer, idx) => {
-              const status = getTransferStatus(transfer);
+              const status = getTransferStatus(transfer, now);
               return (
                 <div
                   key={transfer.id}

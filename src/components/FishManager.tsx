@@ -36,7 +36,6 @@ export function FishManager() {
 
   // Species search
   const [showSpeciesDropdown, setShowSpeciesDropdown] = useState(false);
-  const [speciesResults, setSpeciesResults] = useState<CombinedSpeciesInfo[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<string>('');
   const speciesInputRef = useRef<HTMLInputElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -98,22 +97,20 @@ export function FishManager() {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // Search species when typing
-  useEffect(() => {
+  // Derive search results without a state-setting effect.
+  const speciesResults = useMemo(() => {
     let results: CombinedSpeciesInfo[];
     if (species.length > 0) {
       const query = species.toLowerCase();
       results = allSpecies.filter(
-        (s) =>
-          s.name.toLowerCase().includes(query) ||
-          s.category.toLowerCase().includes(query)
+        (item) => item.name.toLowerCase().includes(query) || item.category.toLowerCase().includes(query)
       );
     } else if (selectedCategory) {
-      results = allSpecies.filter((s) => s.category === selectedCategory);
+      results = allSpecies.filter((item) => item.category === selectedCategory);
     } else {
       results = allSpecies;
     }
-    setSpeciesResults(results.slice(0, 15));
+    return results.slice(0, 15);
   }, [species, selectedCategory, allSpecies]);
 
   const resetForm = () => {

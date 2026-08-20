@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useApp } from '../context/AppContext';
-import { createSession } from '../utils/ttm';
+import { createSession, getAvailableFish, toLocalDateTimeInput } from '../utils/ttm';
 import { TRANSFER_INTERVAL_HOURS, TOTAL_TRANSFERS } from '../types';
 
 interface NewSessionModalProps {
@@ -10,19 +10,12 @@ interface NewSessionModalProps {
 export function NewSessionModal({ onClose }: NewSessionModalProps) {
   const { state, dispatch } = useApp();
   const [name, setName] = useState('');
-  const [startDate, setStartDate] = useState(() => {
-    const now = new Date();
-    return now.toISOString().slice(0, 16);
-  });
+  const [startDate, setStartDate] = useState(() => toLocalDateTimeInput(new Date()));
   const [selectedFish, setSelectedFish] = useState<string[]>([]);
   const [intervalHours, setIntervalHours] = useState(TRANSFER_INTERVAL_HOURS);
   const [totalTransfers, setTotalTransfers] = useState(TOTAL_TRANSFERS);
 
-  const availableFish = state.fish.filter(
-    (fish) => !state.sessions.some(
-      (s) => s.status === 'active' && s.fishIds.includes(fish.id)
-    )
-  );
+  const availableFish = getAvailableFish(state);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();

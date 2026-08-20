@@ -1,15 +1,19 @@
+type HeaderTab = 'dashboard' | 'owners' | 'fish' | 'database' | 'stats' | 'users';
+
 interface HeaderProps {
-  activeTab: 'dashboard' | 'owners' | 'fish' | 'database' | 'stats';
-  onTabChange: (tab: 'dashboard' | 'owners' | 'fish' | 'database' | 'stats') => void;
+  activeTab: HeaderTab;
+  onTabChange: (tab: HeaderTab) => void;
+  showUsers?: boolean;
 }
 
-export function Header({ activeTab, onTabChange }: HeaderProps) {
+export function Header({ activeTab, onTabChange, showUsers = false }: HeaderProps) {
   const tabs = [
     { id: 'dashboard' as const, label: 'Dashboard', shortLabel: 'Home' },
     { id: 'owners' as const, label: 'Owners', shortLabel: 'Owners' },
     { id: 'fish' as const, label: 'Fish', shortLabel: 'Fish' },
     { id: 'database' as const, label: 'Fish Database', shortLabel: 'DB' },
     { id: 'stats' as const, label: 'Statistics', shortLabel: 'Stats' },
+    ...(showUsers ? [{ id: 'users' as const, label: 'Staff', shortLabel: 'Staff' }] : []),
   ];
 
   return (
@@ -36,11 +40,12 @@ export function Header({ activeTab, onTabChange }: HeaderProps) {
             </div>
           </div>
 
-          <nav className="flex gap-1 overflow-x-auto pb-1 sm:pb-0">
+          <nav aria-label="Primary navigation" className="flex gap-1 overflow-x-auto pb-1 sm:pb-0">
             {tabs.map((tab) => (
               <button
                 key={tab.id}
                 onClick={() => onTabChange(tab.id)}
+                aria-current={activeTab === tab.id ? 'page' : undefined}
                 className={`px-2 sm:px-4 py-1.5 sm:py-2 rounded-lg font-medium transition-colors text-sm sm:text-base whitespace-nowrap ${
                   activeTab === tab.id
                     ? 'bg-white text-blue-600'

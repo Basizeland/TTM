@@ -1,11 +1,14 @@
 import { useState } from 'react';
 import type { TTMSession, Tub, MortalityLog } from '../types';
 import { useApp } from '../context/AppContext';
+import { TransferCompletionModal } from './TransferCompletionModal';
+import { useNow } from '../hooks/useNow';
 import {
   formatDateTime,
   getTransferStatus,
   getTimeUntilTransfer,
   generateId,
+  getAvailableFish,
 } from '../utils/ttm';
 
 interface SessionDetailModalProps {
@@ -20,20 +23,20 @@ export function SessionDetailModal({ session, onClose }: SessionDetailModalProps
   const [deathModal, setDeathModal] = useState<{ fishId: string; quantity: number } | null>(null);
   const [deathQuantity, setDeathQuantity] = useState(1);
   const [deathNotes, setDeathNotes] = useState('');
+  const [transferToComplete, setTransferToComplete] = useState<string | null>(null);
+  const now = useNow();
+  const pendingTransferToComplete = transferToComplete &&
+    session.transfers.find((transfer) => transfer.id === transferToComplete)?.status !== 'completed'
+    ? transferToComplete
+    : null;
 
   const sessionFish = state.fish.filter((f) => session.fishIds.includes(f.id) && f.status === 'alive');
-  const availableFish = state.fish.filter(
-    (f) => !session.fishIds.includes(f.id) &&
-    f.status === 'alive' &&
-    !state.sessions.some((s) => s.status === 'active' && s.id !== session.id && s.fishIds.includes(f.id))
-  );
+  const availableFish = getAvailableFish(state, session.id)
+    .filter((fish) => !session.fishIds.includes(fish.id));
   const sessionMortality = state.mortalityLog.filter((log) => log.sessionId === session.id);
 
   const handleCompleteTransfer = (transferId: string) => {
-    dispatch({
-      type: 'COMPLETE_TRANSFER',
-      payload: { sessionId: session.id, transferId },
-    });
+    setTransferToComplete(transferId);
   };
 
   const handleDeleteSession = () => {
@@ -44,16 +47,9 @@ export function SessionDetailModal({ session, onClose }: SessionDetailModalProps
   };
 
   const handleAssignFishToTub = (fishId: string, tubId: string) => {
-    const updatedTubs = session.tubs.map((tub) => ({
-      ...tub,
-      fishIds: tub.id === tubId
-        ? [...tub.fishIds.filter((id) => id !== fishId), fishId]
-        : tub.fishIds.filter((id) => id !== fishId),
-    }));
-
     dispatch({
-      type: 'UPDATE_SESSION',
-      payload: { ...session, tubs: updatedTubs },
+      type: 'ASSIGN_FISH_TO_TUB',
+      payload: { sessionId: session.id, fishId, tubId: tubId || null },
     });
   };
 
@@ -94,26 +90,7 @@ export function SessionDetailModal({ session, onClose }: SessionDetailModalProps
       notes: deathNotes || undefined,
     };
 
-    dispatch({ type: 'LOG_MORTALITY', payload: mortalityLog });
-
-    // Update fish quantity or mark as deceased
-    if (deathQuantity >= fish.quantity) {
-      // All died - mark as deceased and remove from session
-      dispatch({
-        type: 'UPDATE_FISH',
-        payload: { ...fish, status: 'deceased', quantity: 0 },
-      });
-      dispatch({
-        type: 'REMOVE_FISH_FROM_SESSION',
-        payload: { sessionId: session.id, fishId: fish.id },
-      });
-    } else {
-      // Partial death - reduce quantity
-      dispatch({
-        type: 'UPDATE_FISH',
-        payload: { ...fish, quantity: fish.quantity - deathQuantity },
-      });
-    }
+    dispatch({ type: 'RECORD_MORTALITY', payload: mortalityLog });
 
     setDeathModal(null);
     setDeathQuantity(1);
@@ -125,19 +102,20 @@ export function SessionDetailModal({ session, onClose }: SessionDetailModalProps
   };
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4" role="dialog" aria-modal="true" aria-labelledby="session-detail-title">
       <div className="bg-white rounded-lg shadow-xl max-w-4xl w-full max-h-[90vh] overflow-hidden">
         {/* Header */}
         <div className={`px-6 py-4 ${session.status === 'completed' ? 'bg-green-600' : 'bg-blue-600'} text-white`}>
           <div className="flex justify-between items-start">
             <div>
-              <h2 className="text-xl font-semibold">{session.name}</h2>
+              <h2 id="session-detail-title" className="text-xl font-semibold">{session.name}</h2>
               <p className="text-sm opacity-90">
                 Started: {formatDateTime(session.startDate)}
               </p>
             </div>
             <button
               onClick={onClose}
+              aria-label="Close session details"
               className="text-white/80 hover:text-white p-1"
             >
               <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -148,10 +126,12 @@ export function SessionDetailModal({ session, onClose }: SessionDetailModalProps
         </div>
 
         {/* Tabs */}
-        <div className="border-b flex">
+        <div className="border-b flex" role="tablist" aria-label="Session detail sections">
           {(['timeline', 'tubs', 'fish', 'mortality'] as const).map((tab) => (
             <button
               key={tab}
+              role="tab"
+              aria-selected={activeTab === tab}
               onClick={() => setActiveTab(tab)}
               className={`px-6 py-3 font-medium capitalize ${
                 activeTab === tab
@@ -185,8 +165,8 @@ export function SessionDetailModal({ session, onClose }: SessionDetailModalProps
               </div>
 
               {session.transfers.map((transfer, idx) => {
-                const status = getTransferStatus(transfer);
-                const time = getTimeUntilTransfer(transfer);
+                const status = getTransferStatus(transfer, now);
+                const time = getTimeUntilTransfer(transfer, now);
                 return (
                   <div
                     key={transfer.id}
@@ -218,6 +198,15 @@ export function SessionDetailModal({ session, onClose }: SessionDetailModalProps
                             Completed: {formatDateTime(transfer.completedDate)}
                           </div>
                         )}
+                        {status === 'completed' && (
+                          <div className="mt-2 text-xs text-gray-600 space-y-0.5">
+                            {transfer.actualStartDate && <div>Actual start: {formatDateTime(transfer.actualStartDate)}</div>}
+                            {transfer.completedByUserId && <div>Staff ID: {transfer.completedByUserId}</div>}
+                            {transfer.movements && <div>Recorded movements: {transfer.movements.length}</div>}
+                            {transfer.checklist && <div>Preparation checklist: complete</div>}
+                            {transfer.notes && <div>Notes: {transfer.notes}</div>}
+                          </div>
+                        )}
                       </div>
                       <div className="text-right">
                         {status === 'completed' ? (
@@ -240,12 +229,12 @@ export function SessionDetailModal({ session, onClose }: SessionDetailModalProps
                         )}
                       </div>
                     </div>
-                    {status !== 'completed' && (
+                    {status !== 'completed' && session.transfers.find((item) => item.status !== 'completed')?.id === transfer.id && (
                       <button
                         onClick={() => handleCompleteTransfer(transfer.id)}
                         className="mt-3 w-full bg-green-600 text-white py-2 rounded-lg hover:bg-green-700"
                       >
-                        Mark as Completed
+                        Perform Transfer
                       </button>
                     )}
                   </div>
@@ -558,12 +547,24 @@ export function SessionDetailModal({ session, onClose }: SessionDetailModalProps
         </div>
       </div>
 
+      {pendingTransferToComplete && (
+        <TransferCompletionModal
+          session={session}
+          transferId={pendingTransferToComplete}
+          fish={sessionFish}
+          onClose={() => setTransferToComplete(null)}
+          onSubmit={(payload) => {
+            dispatch({ type: 'COMPLETE_TRANSFER', payload });
+          }}
+        />
+      )}
+
       {/* Death Modal */}
       {deathModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-60">
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-60" role="dialog" aria-modal="true" aria-labelledby="record-death-title">
           <div className="bg-white rounded-lg shadow-xl max-w-md w-full mx-4">
             <div className="px-6 py-4 bg-red-600 text-white rounded-t-lg">
-              <h3 className="text-lg font-semibold">Record Fish Death</h3>
+              <h3 id="record-death-title" className="text-lg font-semibold">Record Fish Death</h3>
             </div>
             <div className="p-6 space-y-4">
               <p className="text-gray-600">

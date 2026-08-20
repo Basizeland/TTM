@@ -4,11 +4,14 @@ services:
     container_name: ttm-quarantine-tracker
     restart: unless-stopped
     ports:
-      - "8085:80"
+      - "${TTM_BIND_ADDRESS:-127.0.0.1}:${TTM_PORT:-8085}:80"
     volumes:
       - ttm-data:/app/data
     environment:
-      - DATA_DIR=/app/data
+      DATA_DIR: /app/data
+      NODE_ENV: production
+      TTM_ADMIN_USERNAME: ${TTM_ADMIN_USERNAME:-}
+      TTM_ADMIN_PASSWORD: ${TTM_ADMIN_PASSWORD:-}
 
 volumes:
   ttm-data:

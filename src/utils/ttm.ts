@@ -1,4 +1,4 @@
-import type { TTMSession, Transfer, Tub } from '../types';
+import type { TTMSession, Transfer, Tub, AppState, Fish } from '../types';
 import {
   TRANSFER_INTERVAL_HOURS,
   TOTAL_TRANSFERS,
@@ -6,7 +6,23 @@ import {
 } from '../types';
 
 export function generateId(): string {
-  return Math.random().toString(36).substring(2, 9);
+  return crypto.randomUUID();
+}
+
+export function toLocalDateTimeInput(date: Date): string {
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+export function getAvailableFish(state: AppState, currentSessionId?: string): Fish[] {
+  return state.fish.filter((fish) =>
+    fish.status === 'alive' &&
+    !state.sessions.some((session) =>
+      session.status === 'active' &&
+      session.id !== currentSessionId &&
+      session.fishIds.includes(fish.id)
+    )
+  );
 }
 
 export function createTransfers(
@@ -17,8 +33,7 @@ export function createTransfers(
   const transfers: Transfer[] = [];
 
   for (let i = 0; i < totalTransfers; i++) {
-    const scheduledDate = new Date(startDate);
-    scheduledDate.setHours(scheduledDate.getHours() + intervalHours * (i + 1));
+    const scheduledDate = new Date(startDate.getTime() + intervalHours * (i + 1) * 60 * 60 * 1000);
 
     transfers.push({
       id: generateId(),
@@ -60,9 +75,9 @@ export function createSession(
   };
 }
 
-export function getTransferStatus(transfer: Transfer): 'pending' | 'completed' | 'overdue' {
+export function getTransferStatus(transfer: Transfer, now: Date = new Date()): 'pending' | 'completed' | 'overdue' {
   if (transfer.status === 'completed') return 'completed';
-  if (new Date() > transfer.scheduledDate) return 'overdue';
+  if (now > transfer.scheduledDate) return 'overdue';
   return 'pending';
 }
 
@@ -70,12 +85,11 @@ export function getNextTransfer(session: TTMSession): Transfer | undefined {
   return session.transfers.find((t) => t.status !== 'completed');
 }
 
-export function getTimeUntilTransfer(transfer: Transfer): {
+export function getTimeUntilTransfer(transfer: Transfer, now: Date = new Date()): {
   hours: number;
   minutes: number;
   isOverdue: boolean;
 } {
-  const now = new Date();
   const diff = transfer.scheduledDate.getTime() - now.getTime();
   const isOverdue = diff < 0;
   const absDiff = Math.abs(diff);
