@@ -2,6 +2,20 @@ import { describe, expect, it, vi } from 'vitest';
 import { ApiClient, RevisionConflictError } from './client';
 
 describe('ApiClient', () => {
+  it('invokes browser fetch without rebinding its receiver', async () => {
+    const strictFetcher = function (this: unknown) {
+      if (this !== undefined) throw new TypeError('fetch receiver was rebound');
+      return Promise.resolve(new Response(JSON.stringify({
+        revision: 0,
+        state: { owners: [], fish: [], sessions: [], mortalityLog: [], fishSpecies: [] },
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    } as typeof fetch;
+
+    const snapshot = await new ApiClient(strictFetcher).loadData();
+
+    expect(snapshot.revision).toBe(0);
+  });
+
   it('sends one revisioned command instead of replacing the whole dataset', async () => {
     const fetcher = vi.fn().mockResolvedValue(new Response(JSON.stringify({
       revision: 4,
