@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { useToast } from './Toast';
+import { ModalPortal } from './ModalPortal';
 import { createSession, getAvailableFish, toLocalDateTimeInput } from '../utils/ttm';
 import { TRANSFER_INTERVAL_HOURS, TOTAL_TRANSFERS } from '../types';
 
@@ -45,6 +46,7 @@ export function NewSessionModal({ onClose }: NewSessionModalProps) {
   };
 
   return (
+    <ModalPortal>
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal-panel max-w-lg max-h-[90vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
         <div className="px-5 py-4 bg-abyss-900 text-white shrink-0 bg-[radial-gradient(400px_80px_at_15%_-20px,rgb(44_188_192/0.35),transparent_70%)]">
@@ -162,5 +164,6 @@ export function NewSessionModal({ onClose }: NewSessionModalProps) {
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 }

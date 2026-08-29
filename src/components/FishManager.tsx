@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, useMemo } from 'react';
 import { useApp } from '../context/AppContext';
 import { useToast } from './Toast';
+import { ModalPortal } from './ModalPortal';
 import type { Fish, FishSpecies, Owner } from '../types';
 import { calculateQTPrice, DEFAULT_WATER_LABOUR_COST, DEFAULT_MARKUP_PERCENT, DEFAULT_OWNER_COLORS } from '../types';
 import { generateId, formatDate } from '../utils/ttm';
@@ -885,6 +886,7 @@ function SellModal({ fish, onClose }: { fish: Fish; onClose: () => void }) {
   const total = price ? parseFloat(price) * fish.quantity : null;
 
   return (
+    <ModalPortal>
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal-panel max-w-md" onClick={(e) => e.stopPropagation()}>
         <div className="px-5 py-4 bg-abyss-900 text-white">
@@ -930,6 +932,7 @@ function SellModal({ fish, onClose }: { fish: Fish; onClose: () => void }) {
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 }
 
@@ -1016,6 +1019,7 @@ function ImportCsvModal({ onClose }: { onClose: () => void }) {
   };
 
   return (
+    <ModalPortal>
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal-panel max-w-2xl max-h-[90vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
         <div className="px-5 py-4 bg-abyss-900 text-white shrink-0">
@@ -1130,5 +1134,6 @@ function ImportCsvModal({ onClose }: { onClose: () => void }) {
         </div>
       </div>
     </div>
+    </ModalPortal>
   );
 }

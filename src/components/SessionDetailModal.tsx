@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { TTMSession, Tub, MortalityLog } from '../types';
 import { useApp } from '../context/AppContext';
 import { useToast } from './Toast';
+import { ModalPortal } from './ModalPortal';
 import { TransferCompletionModal } from './TransferCompletionModal';
 import { useNow } from '../hooks/useNow';
 import {
@@ -104,6 +105,7 @@ export function SessionDetailModal({ session, onClose }: SessionDetailModalProps
   };
 
   return (
+    <ModalPortal>
     <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="session-detail-title" onClick={onClose}>
       <div className="modal-panel max-w-4xl max-h-[92vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
         {/* Header */}
@@ -604,5 +606,6 @@ export function SessionDetailModal({ session, onClose }: SessionDetailModalProps
         </div>
       )}
     </div>
+    </ModalPortal>
   );
 }

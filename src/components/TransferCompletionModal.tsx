@@ -1,5 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import type { Fish, TransferChecklist, TransferMovement, TTMSession } from '../types';
+import { ModalPortal } from './ModalPortal';
 
 interface CompletionPayload {
   sessionId: string;
@@ -57,6 +58,7 @@ export function TransferCompletionModal({ session, transferId, fish, onSubmit, o
   };
 
   return (
+    <ModalPortal>
     <div className="modal-backdrop z-70" role="dialog" aria-modal="true" aria-labelledby="complete-transfer-title">
       <div className="modal-panel max-w-lg max-h-[90vh] overflow-y-auto">
         <div className="px-5 py-4 bg-kelp-600 text-white">
@@ -133,5 +135,6 @@ export function TransferCompletionModal({ session, transferId, fish, onSubmit, o
         </form>
       </div>
     </div>
+    </ModalPortal>
   );
 }

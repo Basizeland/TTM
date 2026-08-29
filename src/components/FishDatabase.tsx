@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { useToast } from './Toast';
+import { ModalPortal } from './ModalPortal';
 import type { FishSpecies, FishDifficulty } from '../types';
 import { calculateQTPrice, DEFAULT_WATER_LABOUR_COST, DEFAULT_MARKUP_PERCENT } from '../types';
 import { generateId } from '../utils/ttm';
@@ -368,6 +369,7 @@ export function FishDatabase() {
 
       {/* Import Modal */}
       {showImportModal && (
+        <ModalPortal>
         <div className="modal-backdrop" onClick={() => setShowImportModal(false)}>
           <div className="modal-panel max-w-md" onClick={(e) => e.stopPropagation()}>
             <div className="px-5 py-4 bg-abyss-900 text-white">
@@ -402,6 +404,7 @@ export function FishDatabase() {
             </div>
           </div>
         </div>
+        </ModalPortal>
       )}
 
       {/* Species List */}
