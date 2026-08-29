@@ -11,7 +11,7 @@ type FilterKey = 'all' | 'fish' | 'money' | 'sessions' | 'losses' | 'admin';
 const FILTERS: { id: FilterKey; label: string; actions: string[] | null }[] = [
   { id: 'all', label: 'All', actions: null },
   { id: 'fish', label: 'Fish', actions: ['ADD_FISH', 'UPDATE_FISH', 'DELETE_FISH', 'IMPORT_FISH', 'ADD_FISH_TO_SESSION', 'REMOVE_FISH_FROM_SESSION', 'ASSIGN_FISH_TO_TUB'] },
-  { id: 'money', label: 'Sales & Payments', actions: ['MARK_FISH_SOLD', 'UNMARK_FISH_SOLD', 'TOGGLE_FISH_PAID'] },
+  { id: 'money', label: 'Sales & Pickups', actions: ['MARK_FISH_SOLD', 'UNMARK_FISH_SOLD', 'MARK_FISH_PICKED_UP', 'UNMARK_FISH_PICKED_UP', 'TOGGLE_FISH_PAID'] },
   { id: 'sessions', label: 'Sessions', actions: ['ADD_SESSION', 'DELETE_SESSION', 'COMPLETE_TRANSFER'] },
   { id: 'losses', label: 'Losses', actions: ['RECORD_MORTALITY', 'DELETE_MORTALITY_LOG'] },
   { id: 'admin', label: 'Admin', actions: ['ADD_OWNER', 'UPDATE_OWNER', 'DELETE_OWNER', 'ADD_FISH_SPECIES', 'UPDATE_FISH_SPECIES', 'DELETE_FISH_SPECIES', 'CREATE_USER'] },
@@ -24,6 +24,8 @@ const ACTION_DOTS: Record<string, string> = {
   IMPORT_FISH: 'bg-lagoon-500',
   MARK_FISH_SOLD: 'bg-kelp-400',
   UNMARK_FISH_SOLD: 'bg-sand-400',
+  MARK_FISH_PICKED_UP: 'bg-kelp-500',
+  UNMARK_FISH_PICKED_UP: 'bg-sand-400',
   TOGGLE_FISH_PAID: 'bg-kelp-400',
   ADD_SESSION: 'bg-lagoon-500',
   DELETE_SESSION: 'bg-abyss-600',
@@ -74,6 +76,14 @@ function describeEntry(entry: ActivityEntry, state: AppState): string {
       const fish = fishById(entry.entityId);
       return `Moved ${fish?.species ?? 'a fish'} back to active stock`;
     }
+    case 'MARK_FISH_PICKED_UP': {
+      const fish = fishById(details?.fishId);
+      return `${fish ? withQty(fish.species, fish.quantity) : 'A fish'} picked up by ${ownerName(fish?.ownerId) ?? 'its owner'}`;
+    }
+    case 'UNMARK_FISH_PICKED_UP': {
+      const fish = fishById(entry.entityId);
+      return `Reversed pickup of ${fish?.species ?? 'a fish'}`;
+    }
     case 'TOGGLE_FISH_PAID': {
       const fish = fishById(entry.entityId);
       return fish
@@ -88,6 +98,14 @@ function describeEntry(entry: ActivityEntry, state: AppState): string {
       return 'Deleted a session';
     case 'COMPLETE_TRANSFER': {
       const session = sessionById(details?.sessionId);
+      const outcomes = Array.isArray(details?.outcomes) ? details.outcomes as { outcome?: string }[] : null;
+      if (outcomes) {
+        const picked = outcomes.filter((o) => o.outcome === 'pickedUp').length;
+        const holding = outcomes.filter((o) => o.outcome === 'holding').length;
+        const summary = [picked && `${picked} picked up`, holding && `${holding} to holding tank`]
+          .filter(Boolean).join(', ');
+        return `Finished quarantine${session ? ` for “${session.name}”` : ''}${summary ? ` — ${summary}` : ''}`;
+      }
       if (!session) return 'Completed a transfer';
       const index = session.transfers.findIndex((t) => t.id === entry.entityId);
       const position = index >= 0 ? `${index + 1} of ${session.transfers.length} ` : '';

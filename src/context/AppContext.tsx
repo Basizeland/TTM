@@ -1,7 +1,7 @@
 /* Context modules intentionally export both provider and consumer hook. */
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import type { Owner, Fish, TTMSession, AppState, MortalityLog, FishSpecies, TransferChecklist, TransferMovement } from '../types';
+import type { Owner, Fish, TTMSession, AppState, MortalityLog, FishSpecies, TransferChecklist, TransferMovement, TransferOutcome } from '../types';
 import { apiClient, AuthenticationError, RevisionConflictError, type AuthUser } from '../api/client';
 
 export type Action =
@@ -14,6 +14,8 @@ export type Action =
   | { type: 'DELETE_FISH'; payload: string }
   | { type: 'MARK_FISH_SOLD'; payload: { fishId: string; soldDate: Date; soldPrice?: number } }
   | { type: 'UNMARK_FISH_SOLD'; payload: string }
+  | { type: 'MARK_FISH_PICKED_UP'; payload: { fishId: string; pickedUpDate: Date } }
+  | { type: 'UNMARK_FISH_PICKED_UP'; payload: string }
   | { type: 'TOGGLE_FISH_PAID'; payload: string }
   | { type: 'IMPORT_FISH'; payload: { owners: Owner[]; fish: Fish[] } }
   | { type: 'ADD_SESSION'; payload: TTMSession }
@@ -23,8 +25,11 @@ export type Action =
       sessionId: string;
       transferId: string;
       actualStartDate: Date;
-      movements: TransferMovement[];
-      checklist: TransferChecklist;
+      // Intermediate transfers move fish between tubs with a prep checklist;
+      // the final transfer records per-fish exit outcomes instead.
+      movements?: TransferMovement[];
+      checklist?: TransferChecklist;
+      outcomes?: TransferOutcome[];
       notes?: string;
     } }
   | { type: 'ADD_FISH_TO_SESSION'; payload: { sessionId: string; fishId: string } }
@@ -85,6 +90,8 @@ function parseData(data: AppState): AppState {
       initialQuantity: fish.initialQuantity ?? fish.quantity,
       addedDate: fish.addedDate ? new Date(fish.addedDate) : undefined,
       soldDate: fish.soldDate ? new Date(fish.soldDate) : undefined,
+      pickedUpDate: fish.pickedUpDate ? new Date(fish.pickedUpDate) : undefined,
+      holdingSince: fish.holdingSince ? new Date(fish.holdingSince) : undefined,
     })),
     fishSpecies: data.fishSpecies || [],
   };

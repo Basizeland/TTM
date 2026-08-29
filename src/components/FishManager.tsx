@@ -21,7 +21,7 @@ interface CombinedSpeciesInfo {
   fromUserDatabase: boolean;
 }
 
-type StockView = 'active' | 'sold' | 'lost';
+type StockView = 'active' | 'sold' | 'pickedUp' | 'lost';
 type SortMode = 'newest' | 'name' | 'value';
 
 export function FishManager() {
@@ -276,6 +276,9 @@ export function FishManager() {
   const soldFish = state.fish
     .filter((f) => f.status === 'sold' && matchesToolbar(f))
     .sort((a, b) => (b.soldDate ? new Date(b.soldDate).getTime() : 0) - (a.soldDate ? new Date(a.soldDate).getTime() : 0));
+  const pickedUpFish = state.fish
+    .filter((f) => f.status === 'pickedUp' && matchesToolbar(f))
+    .sort((a, b) => (b.pickedUpDate ? new Date(b.pickedUpDate).getTime() : 0) - (a.pickedUpDate ? new Date(a.pickedUpDate).getTime() : 0));
   const lostLog = [...state.mortalityLog]
     .filter((log) => {
       if (ownerFilter && log.ownerId !== ownerFilter) return false;
@@ -309,7 +312,8 @@ export function FishManager() {
     let soldRevenue = 0;
     state.fish.forEach((f) => {
       const qt = f.pricing ? calculateQTPrice(f.pricing) : null;
-      if (f.status === 'alive' && qt !== null) {
+      // Picked-up fish still count toward money owed/collected
+      if ((f.status === 'alive' || f.status === 'pickedUp') && qt !== null) {
         if (f.isPaid) collected += qt * f.quantity;
         else outstanding += qt * f.quantity;
       }
@@ -320,13 +324,15 @@ export function FishManager() {
     });
     const aliveQty = state.fish.filter((f) => f.status === 'alive').reduce((s, f) => s + f.quantity, 0);
     const soldQty = state.fish.filter((f) => f.status === 'sold').reduce((s, f) => s + f.quantity, 0);
+    const pickedQty = state.fish.filter((f) => f.status === 'pickedUp').reduce((s, f) => s + f.quantity, 0);
     const lostQty = state.mortalityLog.reduce((s, l) => s + l.quantity, 0);
-    return { outstanding, collected, soldRevenue, aliveQty, soldQty, lostQty };
+    return { outstanding, collected, soldRevenue, aliveQty, soldQty, pickedQty, lostQty };
   }, [state.fish, state.mortalityLog]);
 
   const viewTabs: { id: StockView; label: string; count: number }[] = [
     { id: 'active', label: 'Active', count: summary.aliveQty },
     { id: 'sold', label: 'Sold', count: summary.soldQty },
+    { id: 'pickedUp', label: 'Picked up', count: summary.pickedQty },
     { id: 'lost', label: 'Lost', count: summary.lostQty },
   ];
 
@@ -678,6 +684,9 @@ export function FishManager() {
                             {status.inSession && (
                               <span className="badge bg-lagoon-100 text-lagoon-700">In QT</span>
                             )}
+                            {!status.inSession && f.holdingSince && (
+                              <span className="badge bg-abyss-100 text-abyss-700">Holding</span>
+                            )}
                             {f.isPaid ? (
                               <span className="badge bg-kelp-100 text-kelp-700">Paid</span>
                             ) : qtPrice ? (
@@ -717,6 +726,19 @@ export function FishManager() {
                                 </svg>
                               </button>
                             )}
+                            <button
+                              onClick={() => {
+                                if (!confirm(`Mark "${f.species}" as picked up by the customer?`)) return;
+                                dispatch({ type: 'MARK_FISH_PICKED_UP', payload: { fishId: f.id, pickedUpDate: new Date() } });
+                                toast(`${f.species} marked as picked up`);
+                              }}
+                              className="icon-btn hover:text-kelp-600 hover:bg-kelp-50"
+                              title="Mark as picked up by customer"
+                            >
+                              <svg className="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4M12 3l7 4v5c0 4.5-3 8-7 9-4-1-7-4.5-7-9V7l7-4z" />
+                              </svg>
+                            </button>
                             <button
                               onClick={() => setSellingFish(f)}
                               className="icon-btn hover:text-lagoon-600 hover:bg-lagoon-50"
@@ -800,6 +822,74 @@ export function FishManager() {
                     >
                       Undo sale
                     </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )
+      )}
+
+      {/* ---- PICKED UP VIEW ---- */}
+      {view === 'pickedUp' && (
+        pickedUpFish.length === 0 ? (
+          <EmptyState title="No pickups yet" subtitle="Fish collected by their owners are archived here with their pickup date." />
+        ) : (
+          <div className="card overflow-hidden divide-y divide-abyss-900/6 animate-rise">
+            {pickedUpFish.map((f) => {
+              const owner = state.owners.find((o) => o.id === f.ownerId);
+              const qt = f.pricing ? calculateQTPrice(f.pricing) : null;
+              return (
+                <div key={f.id} className="px-3 sm:px-4 py-3 flex items-center justify-between gap-2">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-semibold text-abyss-900 text-sm sm:text-base">
+                        {f.species}
+                        {f.quantity > 1 && <span className="ml-1 text-abyss-900/45 font-normal">×{f.quantity}</span>}
+                      </span>
+                      <span className="badge bg-kelp-100 text-kelp-700">Picked up</span>
+                      {qt !== null && !f.isPaid && (
+                        <span className="badge bg-sand-100 text-sand-700">Unpaid</span>
+                      )}
+                    </div>
+                    <div className="text-xs text-abyss-900/50 mt-0.5 flex flex-wrap gap-x-3">
+                      <span className="inline-flex items-center gap-1">
+                        <span className="w-2 h-2 rounded-full inline-block" style={{ backgroundColor: owner?.color || '#ccc' }} />
+                        {owner?.name || 'Unknown'}
+                      </span>
+                      {f.pickedUpDate && <span>Picked up {formatDate(new Date(f.pickedUpDate))}</span>}
+                      {qt !== null && (
+                        <span>QT'd <span className="font-mono font-semibold text-kelp-600">${(qt * f.quantity).toFixed(2)}</span></span>
+                      )}
+                    </div>
+                  </div>
+                  {canEdit && (
+                    <div className="flex items-center gap-1 shrink-0">
+                      {qt !== null && (
+                        <button
+                          onClick={() => {
+                            dispatch({ type: 'TOGGLE_FISH_PAID', payload: f.id });
+                            toast(f.isPaid ? `Marked ${f.species} as unpaid` : `Payment recorded for ${f.species}`, f.isPaid ? 'info' : 'success');
+                          }}
+                          className={`icon-btn ${f.isPaid ? 'text-kelp-600 hover:bg-kelp-50' : 'hover:text-kelp-600 hover:bg-kelp-50'}`}
+                          title={f.isPaid ? 'Mark as unpaid' : 'Mark as paid'}
+                        >
+                          <svg className="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                          </svg>
+                        </button>
+                      )}
+                      <button
+                        onClick={() => {
+                          dispatch({ type: 'UNMARK_FISH_PICKED_UP', payload: f.id });
+                          toast(`${f.species} moved back to active stock`, 'info');
+                        }}
+                        className="btn-ghost text-xs px-2.5 py-1.5"
+                        title="Move back to active stock"
+                      >
+                        Undo pickup
+                      </button>
+                    </div>
                   )}
                 </div>
               );

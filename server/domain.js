@@ -24,12 +24,19 @@ const fishSchema = z.object({
   initialQuantity: z.number().int().positive().optional(),
   ownerId: id,
   notes: optionalText,
-  status: z.enum(['alive', 'deceased', 'sold']),
+  status: z.enum(['alive', 'deceased', 'sold', 'pickedUp']),
   pricing: pricingSchema.optional(),
   isPaid: z.boolean(),
   addedDate: dateValue.optional(),
   soldDate: dateValue.optional(),
   soldPrice: z.number().nonnegative().optional(),
+  pickedUpDate: dateValue.optional(),
+  holdingSince: dateValue.optional(),  // set when quarantine ends in the post-QT holding tank
+}).strict();
+
+const transferOutcomeSchema = z.object({
+  fishId: id,
+  outcome: z.enum(['pickedUp', 'holding']),
 }).strict();
 
 const fishSpeciesSchema = z.object({
@@ -65,6 +72,7 @@ const transferSchema = z.object({
     sourceTubId: id.optional(),
     destinationTubId: id,
   }).strict()).optional(),
+  outcomes: z.array(transferOutcomeSchema).optional(),
   completedByUserId: id.optional(),
   checklist: z.object({
     destinationReady: z.boolean(),
@@ -121,6 +129,11 @@ export const actionSchema = z.discriminatedUnion('type', [
     soldPrice: z.number().nonnegative().optional(),
   }).strict()),
   entityAction('UNMARK_FISH_SOLD', id),
+  entityAction('MARK_FISH_PICKED_UP', z.object({
+    fishId: id,
+    pickedUpDate: dateValue,
+  }).strict()),
+  entityAction('UNMARK_FISH_PICKED_UP', id),
   entityAction('TOGGLE_FISH_PAID', id),
   entityAction('IMPORT_FISH', z.object({
     owners: z.array(ownerSchema).max(100),
@@ -133,6 +146,9 @@ export const actionSchema = z.discriminatedUnion('type', [
     fishId: id,
     tubId: id.nullable(),
   }).strict()),
+  // Intermediate transfers record tub-to-tub movements with a completed prep
+  // checklist. The FINAL transfer instead records per-fish exit outcomes
+  // (picked up by the customer, or moved to the post-QT holding tank).
   entityAction('COMPLETE_TRANSFER', z.object({
     sessionId: id,
     transferId: id,
@@ -141,13 +157,14 @@ export const actionSchema = z.discriminatedUnion('type', [
       fishId: id,
       sourceTubId: id,
       destinationTubId: id,
-    }).strict()).min(1),
+    }).strict()).min(1).optional(),
+    outcomes: z.array(transferOutcomeSchema).min(1).optional(),
     notes: optionalText,
     checklist: z.object({
       destinationReady: z.literal(true),
       parametersMatched: z.literal(true),
       equipmentReady: z.literal(true),
-    }).strict(),
+    }).strict().optional(),
   }).strict()),
   entityAction('ADD_FISH_TO_SESSION', z.object({ sessionId: id, fishId: id }).strict()),
   entityAction('REMOVE_FISH_FROM_SESSION', z.object({ sessionId: id, fishId: id }).strict()),
@@ -273,6 +290,8 @@ export function applyAction(state, action, actor) {
         addedDate: existing.addedDate ?? action.payload.addedDate,
         soldDate: existing.soldDate,
         soldPrice: existing.soldPrice,
+        pickedUpDate: existing.pickedUpDate,
+        holdingSince: existing.holdingSince,
       }, 'Fish');
       break;
     }
@@ -297,6 +316,26 @@ export function applyAction(state, action, actor) {
       fish.status = 'alive';
       delete fish.soldDate;
       delete fish.soldPrice;
+      break;
+    }
+    case 'MARK_FISH_PICKED_UP': {
+      const fish = requireEntity(next.fish, action.payload.fishId, 'Fish');
+      if (fish.status !== 'alive') throw new DomainError('Only living fish can be picked up', 409);
+      fish.status = 'pickedUp';
+      fish.pickedUpDate = action.payload.pickedUpDate;
+      // Picked-up fish leave any active session
+      for (const session of next.sessions) {
+        if (session.status !== 'active') continue;
+        session.fishIds = session.fishIds.filter((fishId) => fishId !== fish.id);
+        for (const tub of session.tubs) tub.fishIds = tub.fishIds.filter((fishId) => fishId !== fish.id);
+      }
+      break;
+    }
+    case 'UNMARK_FISH_PICKED_UP': {
+      const fish = requireEntity(next.fish, action.payload, 'Fish');
+      if (fish.status !== 'pickedUp') throw new DomainError('Fish is not marked as picked up', 409);
+      fish.status = 'alive';
+      delete fish.pickedUpDate;
       break;
     }
     case 'TOGGLE_FISH_PAID': {
@@ -337,6 +376,7 @@ export function applyAction(state, action, actor) {
         if (next.sessions.some((session) => session.status === 'active' && session.fishIds.includes(fishId))) {
           throw new DomainError('Fish is already in an active session', 409);
         }
+        delete fish.holdingSince; // back into quarantine
       }
       next.sessions = addUnique(next.sessions, action.payload, 'Session');
       break;
@@ -360,30 +400,65 @@ export function applyAction(state, action, actor) {
       const transfer = requireEntity(session.transfers, action.payload.transferId, 'Transfer');
       const nextTransfer = session.transfers.find((item) => item.status !== 'completed');
       if (nextTransfer?.id !== transfer.id) throw new DomainError('Transfers must be completed in order', 409);
+
+      const isFinalTransfer = session.transfers[session.transfers.length - 1].id === transfer.id;
       const expectedFishIds = [...session.fishIds].sort();
-      const movementFishIds = action.payload.movements.map((movement) => movement.fishId).sort();
-      if (new Set(movementFishIds).size !== movementFishIds.length ||
-          expectedFishIds.length !== movementFishIds.length ||
-          expectedFishIds.some((fishId, index) => fishId !== movementFishIds[index])) {
-        throw new DomainError('Every session fish must be moved exactly once');
-      }
-      for (const movement of action.payload.movements) {
-        if (!session.fishIds.includes(movement.fishId)) throw new DomainError('Movement fish is not in the session');
-        const destination = requireEntity(session.tubs, movement.destinationTubId, 'Destination tub');
-        if (movement.sourceTubId === movement.destinationTubId) throw new DomainError('Source and destination tubs must differ');
-        if (movement.sourceTubId) {
-          const source = requireEntity(session.tubs, movement.sourceTubId, 'Source tub');
-          if (!source.fishIds.includes(movement.fishId)) throw new DomainError('Fish is not assigned to the source tub', 409);
+      const assertCoversEverySessionFish = (fishIds, message) => {
+        const sorted = [...fishIds].sort();
+        if (new Set(sorted).size !== sorted.length ||
+            expectedFishIds.length !== sorted.length ||
+            expectedFishIds.some((fishId, index) => fishId !== sorted[index])) {
+          throw new DomainError(message);
         }
-        for (const tub of session.tubs) tub.fishIds = tub.fishIds.filter((fishId) => fishId !== movement.fishId);
-        destination.fishIds.push(movement.fishId);
+      };
+
+      if (isFinalTransfer) {
+        // The final transfer ends quarantine: each fish is either picked up by
+        // its customer or moved to the post-QT holding tank.
+        if (!action.payload.outcomes) throw new DomainError('The final transfer records exit outcomes, not tub movements');
+        if (action.payload.movements) throw new DomainError('The final transfer cannot include tub movements');
+        assertCoversEverySessionFish(
+          action.payload.outcomes.map((outcome) => outcome.fishId),
+          'Every session fish needs exactly one exit outcome'
+        );
+        for (const outcome of action.payload.outcomes) {
+          const fish = requireEntity(next.fish, outcome.fishId, 'Fish');
+          if (fish.status !== 'alive') throw new DomainError('Only living fish can exit quarantine', 409);
+          if (outcome.outcome === 'pickedUp') {
+            fish.status = 'pickedUp';
+            fish.pickedUpDate = action.payload.actualStartDate;
+          } else {
+            fish.holdingSince = action.payload.actualStartDate;
+          }
+          for (const tub of session.tubs) tub.fishIds = tub.fishIds.filter((fishId) => fishId !== outcome.fishId);
+        }
+        transfer.outcomes = action.payload.outcomes;
+      } else {
+        if (!action.payload.movements) throw new DomainError('Intermediate transfers require tub movements');
+        if (action.payload.outcomes) throw new DomainError('Only the final transfer records exit outcomes');
+        if (!action.payload.checklist) throw new DomainError('Intermediate transfers require the preparation checklist');
+        assertCoversEverySessionFish(
+          action.payload.movements.map((movement) => movement.fishId),
+          'Every session fish must be moved exactly once'
+        );
+        for (const movement of action.payload.movements) {
+          const destination = requireEntity(session.tubs, movement.destinationTubId, 'Destination tub');
+          if (movement.sourceTubId === movement.destinationTubId) throw new DomainError('Source and destination tubs must differ');
+          if (movement.sourceTubId) {
+            const source = requireEntity(session.tubs, movement.sourceTubId, 'Source tub');
+            if (!source.fishIds.includes(movement.fishId)) throw new DomainError('Fish is not assigned to the source tub', 409);
+          }
+          for (const tub of session.tubs) tub.fishIds = tub.fishIds.filter((fishId) => fishId !== movement.fishId);
+          destination.fishIds.push(movement.fishId);
+        }
+        transfer.movements = action.payload.movements;
+        transfer.checklist = action.payload.checklist;
       }
+
       transfer.status = 'completed';
       transfer.actualStartDate = action.payload.actualStartDate;
       transfer.completedDate = new Date().toISOString();
-      transfer.movements = action.payload.movements;
       transfer.completedByUserId = actor.id;
-      transfer.checklist = action.payload.checklist;
       transfer.notes = action.payload.notes;
       if (session.transfers.every((item) => item.status === 'completed')) session.status = 'completed';
       break;
@@ -397,6 +472,7 @@ export function applyAction(state, action, actor) {
         throw new DomainError('Fish is already in an active session', 409);
       }
       if (!session.fishIds.includes(fish.id)) session.fishIds.push(fish.id);
+      delete fish.holdingSince; // back into quarantine
       break;
     }
     case 'REMOVE_FISH_FROM_SESSION': {

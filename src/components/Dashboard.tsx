@@ -32,10 +32,15 @@ export function Dashboard() {
     .reduce((sum, f) => sum + (f?.quantity || 0), 0);
 
   const outstanding = state.fish.reduce((sum, f) => {
-    if (f.status !== 'alive' || f.isPaid) return sum;
+    if ((f.status !== 'alive' && f.status !== 'pickedUp') || f.isPaid) return sum;
     const qt = f.pricing ? calculateQTPrice(f.pricing) : null;
     return sum + (qt !== null ? qt * f.quantity : 0);
   }, 0);
+
+  const holdingQty = state.fish
+    .filter((f) => f.status === 'alive' && f.holdingSince &&
+      !activeSessions.some((s) => s.fishIds.includes(f.id)))
+    .reduce((sum, f) => sum + f.quantity, 0);
 
   // Find urgent transfers (within 6 hours or overdue)
   const urgentTransfers = activeSessions
@@ -70,7 +75,9 @@ export function Dashboard() {
       label: 'Fish in QT',
       value: String(fishInQT),
       accent: 'text-abyss-800',
-      sub: `${state.fish.filter((f) => f.status === 'alive').reduce((s, f) => s + f.quantity, 0)} total active`,
+      sub: holdingQty > 0
+        ? `${holdingQty} in holding tank`
+        : `${state.fish.filter((f) => f.status === 'alive').reduce((s, f) => s + f.quantity, 0)} total active`,
     },
     {
       label: 'Next Transfer',

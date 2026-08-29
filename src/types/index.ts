@@ -4,7 +4,7 @@ export interface Owner {
   color: string;
 }
 
-export type FishStatus = 'alive' | 'deceased' | 'sold';
+export type FishStatus = 'alive' | 'deceased' | 'sold' | 'pickedUp';
 export type FishDifficulty = 'easy' | 'moderate' | 'difficult' | 'expert';
 
 export interface FishPricing {
@@ -40,6 +40,8 @@ export interface Fish {
   addedDate?: Date;           // When the fish entered the tracker
   soldDate?: Date;            // When the fish was sold
   soldPrice?: number;         // Actual sale price per fish
+  pickedUpDate?: Date;        // When the customer collected the fish
+  holdingSince?: Date;        // Set when quarantine ended in the post-QT holding tank
 }
 
 // Calculate QT'd retail price: (retailPrice + waterLabourCost) * (1 + markupPercent/100)
@@ -78,6 +80,14 @@ export interface TransferMovement {
   destinationTubId: string;
 }
 
+// Where each fish goes when the FINAL transfer ends quarantine
+export type TransferOutcomeType = 'pickedUp' | 'holding';
+
+export interface TransferOutcome {
+  fishId: string;
+  outcome: TransferOutcomeType;
+}
+
 export interface TransferChecklist {
   destinationReady: boolean;
   parametersMatched: boolean;
@@ -93,6 +103,7 @@ export interface Transfer {
   notes?: string;
   hydrogenPeroxideBath: boolean;
   movements?: TransferMovement[];
+  outcomes?: TransferOutcome[];
   completedByUserId?: string;
   checklist?: TransferChecklist;
 }

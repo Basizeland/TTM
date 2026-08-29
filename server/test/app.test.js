@@ -256,8 +256,22 @@ test('intake through audited transfer works end to end through the command API',
     assert.deepEqual(state.sessions[0].tubs[1].fishIds, ['fish']);
     assert.equal(state.sessions[0].transfers[0].status, 'completed');
     assert.equal(state.fish[0].initialQuantity, 1);
+
+    // The final transfer records an exit outcome instead of a tub movement.
+    const finished = await command({
+      type: 'COMPLETE_TRANSFER',
+      payload: {
+        sessionId: 'session', transferId: 'transfer-2', actualStartDate: '2026-08-26T00:01:00.000Z',
+        outcomes: [{ fishId: 'fish', outcome: 'holding' }],
+      },
+    });
+    assert.equal(finished.sessions[0].status, 'completed');
+    assert.equal(finished.fish[0].status, 'alive');
+    assert.equal(finished.fish[0].holdingSince, '2026-08-26T00:01:00.000Z');
+    assert.deepEqual(finished.sessions[0].tubs.map((tub) => tub.fishIds), [[], []]);
+
     const auditActions = db.prepare('SELECT action FROM audit_log ORDER BY id').all().map((row) => row.action);
-    assert.deepEqual(auditActions, ['ADD_OWNER', 'ADD_FISH', 'ADD_SESSION', 'COMPLETE_TRANSFER']);
+    assert.deepEqual(auditActions, ['ADD_OWNER', 'ADD_FISH', 'ADD_SESSION', 'COMPLETE_TRANSFER', 'COMPLETE_TRANSFER']);
   } finally {
     close();
   }

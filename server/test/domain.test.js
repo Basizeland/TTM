@@ -271,3 +271,127 @@ test('editing a fish preserves its sale record and intake date', () => {
   assert.equal(next.fish[0].addedDate, '2026-08-01T00:00:00.000Z');
   assert.equal(next.fish[0].notes, 'Updated notes');
 });
+
+function completedFirstTransferState() {
+  const prepared = structuredClone(state);
+  prepared.sessions[0].transfers[0] = {
+    ...prepared.sessions[0].transfers[0],
+    status: 'completed',
+    completedDate: '2026-08-23T01:00:00.000Z',
+  };
+  prepared.sessions[0].tubs = [
+    { id: 'tub-a', name: 'Tub A', fishIds: [] },
+    { id: 'tub-b', name: 'Tub B', fishIds: ['fish-1'] },
+  ];
+  return prepared;
+}
+
+test('the final transfer records exit outcomes and ends quarantine', () => {
+  const prepared = completedFirstTransferState();
+  const holding = applyAction(prepared, actionSchema.parse({
+    type: 'COMPLETE_TRANSFER',
+    payload: {
+      sessionId: 'session-1', transferId: 'transfer-2',
+      actualStartDate: '2026-08-26T00:01:00.000Z',
+      outcomes: [{ fishId: 'fish-1', outcome: 'holding' }],
+    },
+  }), { id: 'tech-1', role: 'technician' });
+  assert.equal(holding.sessions[0].status, 'completed');
+  assert.equal(holding.fish[0].status, 'alive');
+  assert.equal(holding.fish[0].holdingSince, '2026-08-26T00:01:00.000Z');
+  assert.deepEqual(holding.sessions[0].transfers[1].outcomes, [{ fishId: 'fish-1', outcome: 'holding' }]);
+  assert.deepEqual(holding.sessions[0].tubs.map((tub) => tub.fishIds), [[], []]);
+  validateStateIntegrity(holding);
+
+  const pickedUp = applyAction(prepared, actionSchema.parse({
+    type: 'COMPLETE_TRANSFER',
+    payload: {
+      sessionId: 'session-1', transferId: 'transfer-2',
+      actualStartDate: '2026-08-26T00:01:00.000Z',
+      outcomes: [{ fishId: 'fish-1', outcome: 'pickedUp' }],
+    },
+  }), { id: 'tech-1', role: 'technician' });
+  assert.equal(pickedUp.fish[0].status, 'pickedUp');
+  assert.equal(pickedUp.fish[0].pickedUpDate, '2026-08-26T00:01:00.000Z');
+  validateStateIntegrity(pickedUp);
+});
+
+test('movements and outcomes cannot cross between intermediate and final transfers', () => {
+  const prepared = completedFirstTransferState();
+  // Final transfer refuses tub movements
+  assert.throws(() => applyAction(prepared, actionSchema.parse({
+    type: 'COMPLETE_TRANSFER',
+    payload: {
+      sessionId: 'session-1', transferId: 'transfer-2',
+      actualStartDate: '2026-08-26T00:01:00.000Z',
+      movements: [{ fishId: 'fish-1', sourceTubId: 'tub-b', destinationTubId: 'tub-a' }],
+      checklist: { destinationReady: true, parametersMatched: true, equipmentReady: true },
+    },
+  }), { id: 'tech-1', role: 'technician' }), /exit outcomes, not tub movements/);
+
+  // Intermediate transfer refuses exit outcomes
+  assert.throws(() => applyAction(state, actionSchema.parse({
+    type: 'COMPLETE_TRANSFER',
+    payload: {
+      sessionId: 'session-1', transferId: 'transfer-1',
+      actualStartDate: '2026-08-23T00:01:00.000Z',
+      outcomes: [{ fishId: 'fish-1', outcome: 'holding' }],
+    },
+  }), { id: 'tech-1', role: 'technician' }), /Only the final transfer records exit outcomes|require tub movements/);
+
+  // Final transfer needs an outcome for every fish
+  assert.throws(() => applyAction(prepared, actionSchema.parse({
+    type: 'COMPLETE_TRANSFER',
+    payload: {
+      sessionId: 'session-1', transferId: 'transfer-2',
+      actualStartDate: '2026-08-26T00:01:00.000Z',
+      outcomes: [
+        { fishId: 'fish-1', outcome: 'holding' },
+        { fishId: 'fish-1', outcome: 'pickedUp' },
+      ],
+    },
+  }), { id: 'tech-1', role: 'technician' }), /exactly one exit outcome/);
+});
+
+test('holding fish can be picked up later or re-enter quarantine', () => {
+  const holdingState = structuredClone(state);
+  holdingState.sessions = [];
+  holdingState.fish[0].holdingSince = '2026-08-26T00:01:00.000Z';
+
+  // Picked up from the holding tank
+  const picked = applyAction(holdingState, actionSchema.parse({
+    type: 'MARK_FISH_PICKED_UP',
+    payload: { fishId: 'fish-1', pickedUpDate: '2026-08-28T00:00:00.000Z' },
+  }), { id: 'tech-1', role: 'technician' });
+  assert.equal(picked.fish[0].status, 'pickedUp');
+  assert.equal(picked.fish[0].pickedUpDate, '2026-08-28T00:00:00.000Z');
+  assert.throws(() => applyAction(picked, actionSchema.parse({
+    type: 'MARK_FISH_PICKED_UP',
+    payload: { fishId: 'fish-1', pickedUpDate: '2026-08-28T00:00:00.000Z' },
+  }), { id: 'tech-1', role: 'technician' }), /Only living fish/);
+
+  const undone = applyAction(picked, actionSchema.parse({
+    type: 'UNMARK_FISH_PICKED_UP',
+    payload: 'fish-1',
+  }), { id: 'tech-1', role: 'technician' });
+  assert.equal(undone.fish[0].status, 'alive');
+  assert.equal(undone.fish[0].pickedUpDate, undefined);
+
+  // Re-entering a session clears the holding marker
+  const reentered = applyAction(holdingState, actionSchema.parse({
+    type: 'ADD_SESSION',
+    payload: {
+      id: 'session-2', name: 'Requarantine', startDate: '2026-09-01T00:00:00.000Z',
+      transferIntervalHours: 72, totalTransfers: 2, status: 'active', fishIds: ['fish-1'],
+      tubs: [
+        { id: 'tub-c', name: 'Tub 1', fishIds: [] },
+        { id: 'tub-d', name: 'Tub 2', fishIds: [] },
+      ],
+      transfers: [
+        { id: 'transfer-3', scheduledDate: '2026-09-04T00:00:00.000Z', status: 'pending', hydrogenPeroxideBath: true },
+        { id: 'transfer-4', scheduledDate: '2026-09-07T00:00:00.000Z', status: 'pending', hydrogenPeroxideBath: false },
+      ],
+    },
+  }), { id: 'tech-1', role: 'technician' });
+  assert.equal(reentered.fish[0].holdingSince, undefined);
+});

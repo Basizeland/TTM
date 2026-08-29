@@ -22,6 +22,24 @@ const session: TTMSession = {
 };
 
 describe('TransferCompletionModal', () => {
+  it('records per-fish exit outcomes on the final transfer', async () => {
+    const onSubmit = vi.fn();
+    render(<TransferCompletionModal session={session} transferId="transfer-2" fish={fish} onSubmit={onSubmit} onClose={() => {}} />);
+    const user = userEvent.setup();
+
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Finish quarantine' }).disabled).toBe(true);
+    await user.click(screen.getByRole('radio', { name: /Holding tank/ }));
+    await user.click(screen.getByRole('button', { name: 'Finish quarantine' }));
+
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({
+      sessionId: 'session-1',
+      transferId: 'transfer-2',
+      outcomes: [{ fishId: 'fish-1', outcome: 'holding' }],
+    }));
+    expect(onSubmit.mock.calls[0][0].movements).toBeUndefined();
+    expect(onSubmit.mock.calls[0][0].checklist).toBeUndefined();
+  });
+
   it('requires preparation checks and submits source-to-destination movements', async () => {
     const onSubmit = vi.fn();
     render(<TransferCompletionModal session={session} transferId="transfer-1" fish={fish} onSubmit={onSubmit} onClose={() => {}} />);

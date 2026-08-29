@@ -170,8 +170,10 @@ function auditTarget(action) {
     case 'COMPLETE_TRANSFER':
       return { entityType: 'transfer', entityId: action.payload.transferId };
     case 'MARK_FISH_SOLD':
+    case 'MARK_FISH_PICKED_UP':
       return { entityType: 'fish', entityId: action.payload.fishId };
     case 'UNMARK_FISH_SOLD':
+    case 'UNMARK_FISH_PICKED_UP':
     case 'TOGGLE_FISH_PAID':
       return { entityType: 'fish', entityId: action.payload };
     case 'IMPORT_FISH':

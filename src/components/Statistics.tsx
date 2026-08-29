@@ -23,7 +23,7 @@ export function Statistics() {
     let soldProfit = 0;
     state.fish.forEach((f) => {
       const qt = f.pricing ? calculateQTPrice(f.pricing) : null;
-      if (f.status === 'alive' && qt !== null) {
+      if ((f.status === 'alive' || f.status === 'pickedUp') && qt !== null) {
         if (f.isPaid) collected += qt * f.quantity;
         else outstanding += qt * f.quantity;
       }

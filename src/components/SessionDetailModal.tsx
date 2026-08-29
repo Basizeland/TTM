@@ -204,6 +204,17 @@ export function SessionDetailModal({ session, onClose }: SessionDetailModalProps
                             {transfer.actualStartDate && <div>Actual start: {formatDateTime(transfer.actualStartDate)}</div>}
                             {transfer.completedByUserId && <div>Staff: {completedBy}</div>}
                             {transfer.movements && <div>Recorded movements: {transfer.movements.length}</div>}
+                            {transfer.outcomes && (
+                              <div>
+                                Exit outcomes:{' '}
+                                {[
+                                  transfer.outcomes.filter((o) => o.outcome === 'pickedUp').length &&
+                                    `${transfer.outcomes.filter((o) => o.outcome === 'pickedUp').length} picked up`,
+                                  transfer.outcomes.filter((o) => o.outcome === 'holding').length &&
+                                    `${transfer.outcomes.filter((o) => o.outcome === 'holding').length} to holding tank`,
+                                ].filter(Boolean).join(' · ')}
+                              </div>
+                            )}
                             {transfer.checklist && <div>Preparation checklist: complete</div>}
                             {transfer.notes && <div>Notes: {transfer.notes}</div>}
                           </div>
