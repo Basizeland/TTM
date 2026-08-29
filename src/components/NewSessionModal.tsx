@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useApp } from '../context/AppContext';
+import { useToast } from './Toast';
 import { createSession, getAvailableFish, toLocalDateTimeInput } from '../utils/ttm';
 import { TRANSFER_INTERVAL_HOURS, TOTAL_TRANSFERS } from '../types';
 
@@ -9,6 +10,7 @@ interface NewSessionModalProps {
 
 export function NewSessionModal({ onClose }: NewSessionModalProps) {
   const { state, dispatch } = useApp();
+  const { toast } = useToast();
   const [name, setName] = useState('');
   const [startDate, setStartDate] = useState(() => toLocalDateTimeInput(new Date()));
   const [selectedFish, setSelectedFish] = useState<string[]>([]);
@@ -30,6 +32,7 @@ export function NewSessionModal({ onClose }: NewSessionModalProps) {
     );
 
     dispatch({ type: 'ADD_SESSION', payload: session });
+    toast(`Session “${name.trim()}” started`);
     onClose();
   };
 
@@ -42,109 +45,100 @@ export function NewSessionModal({ onClose }: NewSessionModalProps) {
   };
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-lg shadow-xl max-w-lg w-full max-h-[90vh] overflow-hidden">
-        <div className="px-6 py-4 bg-blue-600 text-white">
-          <h2 className="text-xl font-semibold">New Quarantine Session</h2>
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal-panel max-w-lg max-h-[90vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
+        <div className="px-5 py-4 bg-abyss-900 text-white shrink-0 bg-[radial-gradient(400px_80px_at_15%_-20px,rgb(44_188_192/0.35),transparent_70%)]">
+          <h2 className="font-display text-xl font-bold">New Quarantine Session</h2>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 overflow-y-auto max-h-[calc(90vh-140px)]">
-          {/* Session Name */}
+        <form onSubmit={handleSubmit} className="p-5 overflow-y-auto">
           <div className="mb-4">
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Session Name *
-            </label>
+            <label htmlFor="session-name" className="label">Session Name *</label>
             <input
+              id="session-name"
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="e.g., April 2025 Batch"
-              className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="input"
               required
+              autoFocus
             />
           </div>
 
-          {/* Start Date */}
           <div className="mb-4">
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Start Date & Time *
-            </label>
+            <label htmlFor="session-start" className="label">Start Date &amp; Time *</label>
             <input
+              id="session-start"
               type="datetime-local"
               value={startDate}
               onChange={(e) => setStartDate(e.target.value)}
-              className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="input"
               required
             />
           </div>
 
-          {/* Transfer Settings */}
           <div className="grid grid-cols-2 gap-4 mb-4">
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Transfer Interval (hours)
-              </label>
+              <label htmlFor="session-interval" className="label">Transfer Interval (hours)</label>
               <input
+                id="session-interval"
                 type="number"
                 value={intervalHours}
                 onChange={(e) => setIntervalHours(Number(e.target.value))}
                 min={24}
                 max={168}
-                className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="input font-mono"
               />
             </div>
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Total Transfers
-              </label>
+              <label htmlFor="session-transfers" className="label">Total Transfers</label>
               <input
+                id="session-transfers"
                 type="number"
                 value={totalTransfers}
                 onChange={(e) => setTotalTransfers(Number(e.target.value))}
                 min={2}
                 max={10}
-                className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="input font-mono"
               />
             </div>
           </div>
 
-          {/* Fish Selection */}
           <div className="mb-4">
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Select Fish
-            </label>
+            <span className="label">Select Fish ({selectedFish.length} selected)</span>
             {availableFish.length === 0 ? (
-              <div className="text-sm text-gray-500 p-3 bg-gray-50 rounded-lg">
+              <div className="text-sm text-abyss-900/50 p-3 bg-white rounded-xl border border-abyss-900/10">
                 No available fish. Add fish in the Fish tab first, or all fish
                 are already in active sessions.
               </div>
             ) : (
-              <div className="border border-gray-300 rounded-lg max-h-48 overflow-y-auto">
+              <div className="border border-abyss-900/12 bg-white rounded-xl max-h-48 overflow-y-auto">
                 {availableFish.map((fish) => {
                   const owner = state.owners.find((o) => o.id === fish.ownerId);
                   const isSelected = selectedFish.includes(fish.id);
                   return (
                     <label
                       key={fish.id}
-                      className={`flex items-center gap-3 px-3 py-2 cursor-pointer hover:bg-gray-50 border-b last:border-b-0 ${
-                        isSelected ? 'bg-blue-50' : ''
+                      className={`flex items-center gap-3 px-3 py-2 cursor-pointer hover:bg-lagoon-50 border-b border-abyss-900/6 last:border-b-0 transition-colors ${
+                        isSelected ? 'bg-lagoon-50' : ''
                       }`}
                     >
                       <input
                         type="checkbox"
                         checked={isSelected}
                         onChange={() => toggleFish(fish.id)}
-                        className="w-4 h-4 text-blue-600 rounded"
+                        className="w-4 h-4 accent-lagoon-600 rounded"
                       />
                       <div
                         className="w-3 h-3 rounded-full shrink-0"
                         style={{ backgroundColor: owner?.color || '#ccc' }}
                       />
-                      <span className="flex-1">
+                      <span className="flex-1 text-sm font-medium text-abyss-900">
                         {fish.species}
-                        {fish.quantity > 1 && ` x ${fish.quantity}`}
+                        {fish.quantity > 1 && ` ×${fish.quantity}`}
                       </span>
-                      <span className="text-sm text-gray-500">{owner?.name}</span>
+                      <span className="text-xs text-abyss-900/50">{owner?.name}</span>
                     </label>
                   );
                 })}
@@ -152,26 +146,17 @@ export function NewSessionModal({ onClose }: NewSessionModalProps) {
             )}
           </div>
 
-          {/* Info Box */}
-          <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 mb-4 text-sm text-blue-800">
-            <strong>TTM Protocol:</strong> Standard Tank Transfer Method uses 72-hour
+          <div className="bg-lagoon-50 border border-lagoon-200 rounded-xl p-3 mb-2 text-sm text-lagoon-800">
+            <strong className="font-bold">TTM Protocol:</strong> Standard Tank Transfer Method uses 72-hour
             intervals with 4 transfers. H2O2 baths are scheduled for transfers 1 and 3.
           </div>
         </form>
 
-        {/* Footer */}
-        <div className="px-6 py-4 bg-gray-50 flex justify-end gap-3 border-t">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-4 py-2 text-gray-700 hover:bg-gray-200 rounded-lg"
-          >
+        <div className="px-5 py-4 bg-white/60 border-t border-abyss-900/8 flex justify-end gap-2 shrink-0">
+          <button type="button" onClick={onClose} className="btn-ghost">
             Cancel
           </button>
-          <button
-            onClick={handleSubmit}
-            className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
-          >
+          <button onClick={handleSubmit} className="btn-primary">
             Create Session
           </button>
         </div>

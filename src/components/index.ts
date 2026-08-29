@@ -7,3 +7,5 @@ export { OwnerManager } from './OwnerManager';
 export { FishManager } from './FishManager';
 export { FishDatabase } from './FishDatabase';
 export { Statistics } from './Statistics';
+export { History } from './History';
+export { ToastProvider, useToast } from './Toast';

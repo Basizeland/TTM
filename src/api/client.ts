@@ -21,6 +21,16 @@ export interface StaffUser extends AuthUser {
 
 export type StaffRole = AuthUser['role'];
 
+export interface ActivityEntry {
+  id: number;
+  action: string;
+  entityType: string | null;
+  entityId: string | null;
+  details: unknown;
+  createdAt: string;
+  actorUsername: string | null;
+}
+
 export class RevisionConflictError extends Error {
   revision: number;
   state: AppState;
@@ -83,6 +93,11 @@ export class ApiClient {
 
   loadData(): Promise<DataSnapshot> {
     return this.request<DataSnapshot>('/data');
+  }
+
+  async listActivity(limit = 200): Promise<ActivityEntry[]> {
+    const result = await this.request<{ entries: ActivityEntry[] }>(`/activity?limit=${limit}`);
+    return result.entries;
   }
 
   async listUsers(): Promise<StaffUser[]> {

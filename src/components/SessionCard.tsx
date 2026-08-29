@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import type { TTMSession } from '../types';
 import { useApp } from '../context/AppContext';
+import { useToast } from './Toast';
+import { useNow } from '../hooks/useNow';
 import {
   formatDateTime,
   getNextTransfer,
@@ -10,101 +12,79 @@ import {
   getTransferStatus,
 } from '../utils/ttm';
 import { SessionDetailModal } from './SessionDetailModal';
-import { useNow } from '../hooks/useNow';
 
 interface SessionCardProps {
   session: TTMSession;
 }
 
 export function SessionCard({ session }: SessionCardProps) {
-  const { state, dispatch } = useApp();
+  const { state, dispatch, user } = useApp();
+  const { toast } = useToast();
   const [showDetail, setShowDetail] = useState(false);
   const now = useNow();
+  const canEdit = user?.role !== 'viewer';
 
   const progress = getSessionProgress(session);
   const nextTransfer = getNextTransfer(session);
   const timeUntil = nextTransfer ? getTimeUntilTransfer(nextTransfer, now) : null;
   const endDate = getEstimatedEndDate(session);
+  const isCompleted = session.status === 'completed';
 
   const sessionFish = state.fish.filter((f) => session.fishIds.includes(f.id));
 
-  const handleCompleteTransfer = () => {
-    setShowDetail(true);
-  };
-
   return (
     <>
-      <div className="bg-white rounded-lg shadow-lg overflow-hidden">
+      <div className="card overflow-hidden shadow-lift">
         {/* Header */}
-        <div
-          className={`px-4 py-3 ${
-            session.status === 'completed' ? 'bg-green-600' : 'bg-blue-600'
-          } text-white`}
-        >
-          <div className="flex justify-between items-center">
-            <h3 className="font-semibold text-lg">{session.name}</h3>
-            <span
-              className={`px-2 py-1 rounded text-sm ${
-                session.status === 'completed'
-                  ? 'bg-green-700'
-                  : 'bg-blue-700'
-              }`}
-            >
-              {session.status === 'completed' ? 'Completed' : 'Active'}
+        <div className={`px-4 py-3 text-white ${isCompleted ? 'bg-kelp-600' : 'bg-abyss-900 bg-[radial-gradient(400px_80px_at_15%_-20px,rgb(44_188_192/0.35),transparent_70%)]'}`}>
+          <div className="flex justify-between items-center gap-2">
+            <h3 className="font-display font-bold text-lg truncate">{session.name}</h3>
+            <span className={`badge shrink-0 ${isCompleted ? 'bg-kelp-700 text-kelp-100' : 'bg-lagoon-400/20 text-lagoon-200'}`}>
+              {isCompleted ? 'Completed' : 'Active'}
             </span>
           </div>
-          <div className="text-sm opacity-90">
-            Started: {formatDateTime(session.startDate)}
-          </div>
+          <div className="text-xs opacity-75 mt-0.5">Started {formatDateTime(session.startDate)}</div>
         </div>
 
         {/* Progress Bar */}
-        <div className="px-4 py-3 border-b">
-          <div className="flex justify-between text-sm text-gray-600 mb-1">
+        <div className="px-4 py-3 border-b border-abyss-900/6">
+          <div className="flex justify-between text-xs font-semibold text-abyss-900/50 mb-1.5 uppercase tracking-wider">
             <span>Progress</span>
-            <span>
-              {progress.completed} / {progress.total} transfers
-            </span>
+            <span className="font-mono normal-case">{progress.completed}/{progress.total} transfers</span>
           </div>
-          <div className="w-full bg-gray-200 rounded-full h-2">
+          <div className="w-full bg-abyss-900/8 rounded-full h-2">
             <div
-              className={`h-2 rounded-full transition-all ${
-                session.status === 'completed' ? 'bg-green-500' : 'bg-blue-500'
-              }`}
+              className={`h-2 rounded-full transition-all duration-500 ${isCompleted ? 'bg-kelp-500' : 'bg-gradient-to-r from-lagoon-500 to-lagoon-400'}`}
               style={{ width: `${progress.percentage}%` }}
             />
           </div>
         </div>
 
         {/* Transfer Timeline */}
-        <div className="px-4 py-3 border-b">
+        <div className="px-4 py-3 border-b border-abyss-900/6">
           <div className="flex justify-between items-center mb-2">
-            <span className="text-sm font-medium text-gray-700">Transfers</span>
-            {session.status !== 'completed' && nextTransfer && (
+            <span className="text-xs font-semibold uppercase tracking-wider text-abyss-900/50">Transfers</span>
+            {!isCompleted && nextTransfer && canEdit && (
               <button
-                onClick={handleCompleteTransfer}
-                className="text-sm bg-green-100 text-green-700 px-3 py-1 rounded hover:bg-green-200"
+                onClick={() => setShowDetail(true)}
+                className="text-xs font-bold bg-kelp-100 text-kelp-700 px-3 py-1.5 rounded-lg hover:bg-kelp-200 transition-colors cursor-pointer active:scale-95"
               >
                 Perform Transfer
               </button>
             )}
           </div>
-          <div className="flex gap-2">
+          <div className="flex gap-1.5">
             {session.transfers.map((transfer, idx) => {
               const status = getTransferStatus(transfer, now);
               return (
-                <div
-                  key={transfer.id}
-                  className="flex-1 text-center"
-                  title={formatDateTime(transfer.scheduledDate)}
-                >
+                <div key={transfer.id} className="flex-1 text-center" title={formatDateTime(transfer.scheduledDate)}>
                   <div
-                    className={`h-8 rounded flex items-center justify-center text-xs font-medium ${
+                    className={`h-8 rounded-lg flex items-center justify-center text-xs font-bold font-mono transition-colors ${
                       status === 'completed'
-                        ? 'bg-green-500 text-white'
+                        ? 'bg-kelp-500 text-white'
                         : status === 'overdue'
-                        ? 'bg-red-500 text-white'
-                        : 'bg-gray-200 text-gray-600'
+                        ? 'bg-coral-500 text-white'
+                        : 'bg-abyss-900/8 text-abyss-900/50'
                     }`}
                   >
                     {idx + 1}
@@ -119,35 +99,24 @@ export function SessionCard({ session }: SessionCardProps) {
         </div>
 
         {/* Next Transfer Info */}
-        {session.status !== 'completed' && timeUntil && nextTransfer && (
-          <div
-            className={`px-4 py-3 border-b ${
-              timeUntil.isOverdue ? 'bg-red-50' : 'bg-yellow-50'
-            }`}
-          >
+        {!isCompleted && timeUntil && nextTransfer && (
+          <div className={`px-4 py-3 border-b ${timeUntil.isOverdue ? 'bg-coral-50 border-coral-100' : 'bg-sand-50 border-sand-100'}`}>
             <div className="flex justify-between items-center">
               <div>
-                <div className="text-sm text-gray-600">Next Transfer:</div>
-                <div className="font-medium">
-                  {formatDateTime(nextTransfer.scheduledDate)}
-                </div>
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-abyss-900/45">Next Transfer</div>
+                <div className="font-medium text-sm text-abyss-900">{formatDateTime(nextTransfer.scheduledDate)}</div>
               </div>
-              <div
-                className={`text-right ${
-                  timeUntil.isOverdue ? 'text-red-600' : 'text-yellow-700'
-                }`}
-              >
-                <div className="text-2xl font-bold">
-                  {timeUntil.isOverdue ? '-' : ''}
-                  {timeUntil.hours}h {timeUntil.minutes}m
+              <div className={`text-right ${timeUntil.isOverdue ? 'text-coral-600' : 'text-sand-700'}`}>
+                <div className="font-mono text-2xl font-bold leading-none">
+                  {timeUntil.isOverdue ? '-' : ''}{timeUntil.hours}h {timeUntil.minutes}m
                 </div>
-                <div className="text-sm">
-                  {timeUntil.isOverdue ? 'OVERDUE' : 'remaining'}
+                <div className="text-[11px] font-bold uppercase tracking-wider mt-0.5">
+                  {timeUntil.isOverdue ? 'Overdue' : 'remaining'}
                 </div>
               </div>
             </div>
             {nextTransfer.hydrogenPeroxideBath && (
-              <div className="mt-2 text-sm text-blue-600 flex items-center gap-1">
+              <div className="mt-2 text-sm text-lagoon-700 font-medium flex items-center gap-1">
                 💧 30 min Hydrogen Peroxide Bath required
               </div>
             )}
@@ -155,15 +124,14 @@ export function SessionCard({ session }: SessionCardProps) {
         )}
 
         {/* Tubs Visual */}
-        <div className="px-4 py-3 border-b">
-          <div className="text-sm font-medium text-gray-700 mb-2">
-            Tubs ({sessionFish.filter(f => f.status === 'alive').length} fish)
+        <div className="px-4 py-3 border-b border-abyss-900/6">
+          <div className="text-xs font-semibold uppercase tracking-wider text-abyss-900/50 mb-2">
+            Tubs · {sessionFish.filter(f => f.status === 'alive').reduce((s, f) => s + f.quantity, 0)} fish
           </div>
           {sessionFish.length === 0 ? (
-            <div className="text-sm text-gray-400">No fish assigned</div>
+            <div className="text-sm text-abyss-900/40">No fish assigned</div>
           ) : (
             (() => {
-              // Only show tubs that have fish
               const tubsWithFish = session.tubs
                 .map((tub) => ({
                   tub,
@@ -174,10 +142,9 @@ export function SessionCard({ session }: SessionCardProps) {
                 .filter(({ fish }) => fish.length > 0);
 
               if (tubsWithFish.length === 0) {
-                return <div className="text-sm text-gray-400">No fish in tubs yet</div>;
+                return <div className="text-sm text-abyss-900/40">No fish in tubs yet</div>;
               }
 
-              // Dynamic grid columns based on number of tubs
               const gridCols =
                 tubsWithFish.length === 1
                   ? 'grid-cols-1'
@@ -188,11 +155,8 @@ export function SessionCard({ session }: SessionCardProps) {
               return (
                 <div className={`grid ${gridCols} gap-2`}>
                   {tubsWithFish.map(({ tub, fish: tubFish }) => (
-                    <div
-                      key={tub.id}
-                      className="p-2 rounded border text-xs bg-blue-50 border-blue-200"
-                    >
-                      <div className="font-medium text-gray-600 mb-1">{tub.name}</div>
+                    <div key={tub.id} className="p-2 rounded-xl border text-xs bg-lagoon-50 border-lagoon-200">
+                      <div className="font-bold text-lagoon-800 mb-1">{tub.name}</div>
                       <div className="space-y-0.5">
                         {tubFish.slice(0, 3).map((fish) => {
                           const owner = state.owners.find((o) => o.id === fish.ownerId);
@@ -202,14 +166,14 @@ export function SessionCard({ session }: SessionCardProps) {
                                 className="w-2 h-2 rounded-full shrink-0"
                                 style={{ backgroundColor: owner?.color || '#ccc' }}
                               />
-                              <span className="truncate">
-                                {fish.species}{fish.quantity > 1 ? ` x${fish.quantity}` : ''}
+                              <span className="truncate text-abyss-800">
+                                {fish.species}{fish.quantity > 1 ? ` ×${fish.quantity}` : ''}
                               </span>
                             </div>
                           );
                         })}
                         {tubFish.length > 3 && (
-                          <div className="text-gray-400">+{tubFish.length - 3} more</div>
+                          <div className="text-abyss-900/40">+{tubFish.length - 3} more</div>
                         )}
                       </div>
                     </div>
@@ -218,15 +182,14 @@ export function SessionCard({ session }: SessionCardProps) {
               );
             })()
           )}
-          {/* Unassigned fish indicator */}
           {(() => {
             const unassignedFish = sessionFish.filter(
               (f) => f.status === 'alive' && !session.tubs.some((t) => t.fishIds.includes(f.id))
             );
             if (unassignedFish.length > 0) {
               return (
-                <div className="mt-2 p-2 bg-yellow-50 border border-yellow-200 rounded text-xs">
-                  <span className="text-yellow-700 font-medium">
+                <div className="mt-2 p-2 bg-sand-50 border border-sand-200 rounded-xl text-xs">
+                  <span className="text-sand-700 font-bold">
                     {unassignedFish.length} unassigned fish
                   </span>
                 </div>
@@ -237,29 +200,32 @@ export function SessionCard({ session }: SessionCardProps) {
         </div>
 
         {/* Footer */}
-        <div className="px-4 py-3 bg-gray-50 flex justify-between items-center">
-          <div className="text-sm text-gray-500">
-            Est. End: {formatDateTime(endDate)}
+        <div className="px-4 py-3 bg-abyss-900/2 flex justify-between items-center">
+          <div className="text-xs text-abyss-900/45">
+            Est. end {formatDateTime(endDate)}
           </div>
-          <div className="flex items-center gap-3">
-            <button
-              onClick={() => {
-                if (confirm(`Delete session "${session.name}"? This cannot be undone.`)) {
-                  dispatch({ type: 'DELETE_SESSION', payload: session.id });
-                }
-              }}
-              className="text-red-500 hover:text-red-700 text-sm"
-              title="Delete session"
-            >
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-              </svg>
-            </button>
+          <div className="flex items-center gap-2">
+            {canEdit && (
+              <button
+                onClick={() => {
+                  if (confirm(`Delete session "${session.name}"? This cannot be undone.`)) {
+                    dispatch({ type: 'DELETE_SESSION', payload: session.id });
+                    toast(`Deleted session ${session.name}`, 'info');
+                  }
+                }}
+                className="icon-btn hover:text-coral-600 hover:bg-coral-50"
+                title="Delete session"
+              >
+                <svg className="w-4.5 h-4.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                </svg>
+              </button>
+            )}
             <button
               onClick={() => setShowDetail(true)}
-              className="text-blue-600 hover:text-blue-800 text-sm font-medium"
+              className="text-lagoon-700 hover:text-lagoon-500 text-sm font-bold cursor-pointer"
             >
-              View Details →
+              Details →
             </button>
           </div>
         </div>

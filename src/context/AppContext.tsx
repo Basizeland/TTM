@@ -12,6 +12,10 @@ export type Action =
   | { type: 'ADD_FISH'; payload: Fish }
   | { type: 'UPDATE_FISH'; payload: Fish }
   | { type: 'DELETE_FISH'; payload: string }
+  | { type: 'MARK_FISH_SOLD'; payload: { fishId: string; soldDate: Date; soldPrice?: number } }
+  | { type: 'UNMARK_FISH_SOLD'; payload: string }
+  | { type: 'TOGGLE_FISH_PAID'; payload: string }
+  | { type: 'IMPORT_FISH'; payload: { owners: Owner[]; fish: Fish[] } }
   | { type: 'ADD_SESSION'; payload: TTMSession }
   | { type: 'DELETE_SESSION'; payload: string }
   | { type: 'ASSIGN_FISH_TO_TUB'; payload: { sessionId: string; fishId: string; tubId: string | null } }
@@ -79,6 +83,8 @@ function parseData(data: AppState): AppState {
       status: fish.status || 'alive',
       isPaid: fish.isPaid ?? false,
       initialQuantity: fish.initialQuantity ?? fish.quantity,
+      addedDate: fish.addedDate ? new Date(fish.addedDate) : undefined,
+      soldDate: fish.soldDate ? new Date(fish.soldDate) : undefined,
     })),
     fishSpecies: data.fishSpecies || [],
   };

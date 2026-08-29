@@ -110,6 +110,29 @@ export function createApp(options = {}) {
     res.json({ state: readState(db), revision: getRevision(db) });
   });
 
+  app.get('/api/activity', (req, res) => {
+    const parsedLimit = Number.parseInt(String(req.query.limit ?? ''), 10);
+    const limit = Number.isInteger(parsedLimit) ? Math.min(Math.max(parsedLimit, 1), 500) : 200;
+    const entries = db.prepare(`
+      SELECT audit_log.id, audit_log.action, audit_log.entity_type AS entityType,
+             audit_log.entity_id AS entityId, audit_log.details, audit_log.created_at AS createdAt,
+             users.username AS actorUsername
+      FROM audit_log
+      LEFT JOIN users ON users.id = audit_log.actor_user_id
+      ORDER BY audit_log.id DESC
+      LIMIT ?
+    `).all(limit).map((entry) => {
+      let details = null;
+      try {
+        details = entry.details ? JSON.parse(entry.details) : null;
+      } catch {
+        details = null;
+      }
+      return { ...entry, details };
+    });
+    res.json({ entries });
+  });
+
   app.get('/api/users', (req, res) => {
     if (req.user.role !== 'admin') return res.status(403).json({ error: 'Administrator role required' });
     const users = db.prepare(`

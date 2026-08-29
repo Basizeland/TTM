@@ -6,7 +6,9 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
     proxy: {
-      '/api': 'http://127.0.0.1:3001',
+      // Preserve the browser's Host header (like nginx does in production) so
+      // the backend's same-origin check accepts dev-server logins.
+      '/api': { target: 'http://127.0.0.1:3001', changeOrigin: false },
     },
   },
   test: {

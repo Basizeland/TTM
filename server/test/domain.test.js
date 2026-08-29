@@ -175,3 +175,99 @@ test('whole-state validation rejects duplicate active enrollment', () => {
   corrupted.sessions.push(duplicate);
   assert.throws(() => validateStateIntegrity(corrupted), /multiple active sessions/);
 });
+
+test('selling a fish archives it, marks it paid, and removes it from active sessions', () => {
+  const action = actionSchema.parse({
+    type: 'MARK_FISH_SOLD',
+    payload: { fishId: 'fish-1', soldDate: '2026-08-25T00:00:00.000Z', soldPrice: 131.24 },
+  });
+
+  const next = applyAction(state, action, { id: 'tech-1', role: 'technician' });
+  const fish = next.fish[0];
+  assert.equal(fish.status, 'sold');
+  assert.equal(fish.isPaid, true);
+  assert.equal(fish.soldPrice, 131.24);
+  assert.deepEqual(next.sessions[0].fishIds, []);
+  assert.deepEqual(next.sessions[0].tubs[0].fishIds, []);
+  validateStateIntegrity(next);
+
+  // Sold fish cannot be sold again, but the sale can be reversed
+  assert.throws(() => applyAction(next, action, { id: 'tech-1', role: 'technician' }), /Only living fish/);
+  const reverted = applyAction(next, actionSchema.parse({
+    type: 'UNMARK_FISH_SOLD',
+    payload: 'fish-1',
+  }), { id: 'tech-1', role: 'technician' });
+  assert.equal(reverted.fish[0].status, 'alive');
+  assert.equal(reverted.fish[0].soldDate, undefined);
+  assert.equal(reverted.fish[0].soldPrice, undefined);
+});
+
+test('payment status toggles atomically', () => {
+  const action = actionSchema.parse({ type: 'TOGGLE_FISH_PAID', payload: 'fish-1' });
+  const paid = applyAction(state, action, { id: 'tech-1', role: 'technician' });
+  assert.equal(paid.fish[0].isPaid, true);
+  const unpaid = applyAction(paid, action, { id: 'tech-1', role: 'technician' });
+  assert.equal(unpaid.fish[0].isPaid, false);
+});
+
+test('bulk import creates owners and fish together and is manager-only', () => {
+  const action = actionSchema.parse({
+    type: 'IMPORT_FISH',
+    payload: {
+      owners: [{ id: 'owner-2', name: 'Brett', color: '#ff1493' }],
+      fish: [
+        {
+          id: 'fish-2', species: 'Clownfish', quantity: 2, ownerId: 'owner-2',
+          status: 'alive', isPaid: false, addedDate: '2026-08-25T00:00:00.000Z',
+        },
+        {
+          id: 'fish-3', species: 'Coral Beauty Angel', quantity: 1, ownerId: 'owner-1',
+          status: 'alive', isPaid: true,
+        },
+      ],
+    },
+  });
+
+  assert.equal(roleCanRunAction('technician', 'IMPORT_FISH'), false);
+  assert.equal(roleCanRunAction('manager', 'IMPORT_FISH'), true);
+
+  const next = applyAction(state, action, { id: 'manager-1', role: 'manager' });
+  assert.equal(next.owners.length, 2);
+  assert.equal(next.fish.length, 3);
+  assert.equal(next.fish[1].initialQuantity, 2);
+  validateStateIntegrity(next);
+
+  // Importing an existing fish id is rejected
+  const duplicate = structuredClone(action);
+  duplicate.payload.owners = [];
+  duplicate.payload.fish = [{
+    id: 'fish-1', species: 'Yellow Tang', quantity: 1, ownerId: 'owner-1',
+    status: 'alive', isPaid: false,
+  }];
+  assert.throws(() => applyAction(state, duplicate, { id: 'manager-1', role: 'manager' }), /already exists/);
+});
+
+test('editing a fish preserves its sale record and intake date', () => {
+  const soldState = structuredClone(state);
+  soldState.sessions = [];
+  soldState.fish[0] = {
+    ...soldState.fish[0],
+    addedDate: '2026-08-01T00:00:00.000Z',
+    status: 'sold',
+    soldDate: '2026-08-25T00:00:00.000Z',
+    soldPrice: 100,
+    isPaid: true,
+  };
+  const action = actionSchema.parse({
+    type: 'UPDATE_FISH',
+    payload: {
+      id: 'fish-1', species: 'Yellow Tang', quantity: 1, ownerId: 'owner-1',
+      status: 'alive', isPaid: true, notes: 'Updated notes',
+    },
+  });
+  const next = applyAction(soldState, action, { id: 'manager-1', role: 'manager' });
+  assert.equal(next.fish[0].status, 'sold');
+  assert.equal(next.fish[0].soldPrice, 100);
+  assert.equal(next.fish[0].addedDate, '2026-08-01T00:00:00.000Z');
+  assert.equal(next.fish[0].notes, 'Updated notes');
+});

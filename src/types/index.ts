@@ -4,7 +4,7 @@ export interface Owner {
   color: string;
 }
 
-export type FishStatus = 'alive' | 'deceased';
+export type FishStatus = 'alive' | 'deceased' | 'sold';
 export type FishDifficulty = 'easy' | 'moderate' | 'difficult' | 'expert';
 
 export interface FishPricing {
@@ -37,6 +37,9 @@ export interface Fish {
   status: FishStatus;
   pricing?: FishPricing;
   isPaid: boolean;           // Whether customer has paid
+  addedDate?: Date;           // When the fish entered the tracker
+  soldDate?: Date;            // When the fish was sold
+  soldPrice?: number;         // Actual sale price per fish
 }
 
 // Calculate QT'd retail price: (retailPrice + waterLabourCost) * (1 + markupPercent/100)

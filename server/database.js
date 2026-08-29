@@ -169,6 +169,13 @@ function auditTarget(action) {
   switch (action.type) {
     case 'COMPLETE_TRANSFER':
       return { entityType: 'transfer', entityId: action.payload.transferId };
+    case 'MARK_FISH_SOLD':
+      return { entityType: 'fish', entityId: action.payload.fishId };
+    case 'UNMARK_FISH_SOLD':
+    case 'TOGGLE_FISH_PAID':
+      return { entityType: 'fish', entityId: action.payload };
+    case 'IMPORT_FISH':
+      return { entityType: 'fish', entityId: null };
     case 'ASSIGN_FISH_TO_TUB':
     case 'ADD_FISH_TO_SESSION':
     case 'REMOVE_FISH_FROM_SESSION':

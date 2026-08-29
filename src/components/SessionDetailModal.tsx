@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { TTMSession, Tub, MortalityLog } from '../types';
 import { useApp } from '../context/AppContext';
+import { useToast } from './Toast';
 import { TransferCompletionModal } from './TransferCompletionModal';
 import { useNow } from '../hooks/useNow';
 import {
@@ -17,7 +18,8 @@ interface SessionDetailModalProps {
 }
 
 export function SessionDetailModal({ session, onClose }: SessionDetailModalProps) {
-  const { state, dispatch } = useApp();
+  const { state, dispatch, user } = useApp();
+  const { toast } = useToast();
   const [activeTab, setActiveTab] = useState<'timeline' | 'tubs' | 'fish' | 'mortality'>('timeline');
   const [showAddFish, setShowAddFish] = useState(false);
   const [deathModal, setDeathModal] = useState<{ fishId: string; quantity: number } | null>(null);
@@ -25,6 +27,7 @@ export function SessionDetailModal({ session, onClose }: SessionDetailModalProps
   const [deathNotes, setDeathNotes] = useState('');
   const [transferToComplete, setTransferToComplete] = useState<string | null>(null);
   const now = useNow();
+  const canEdit = user?.role !== 'viewer';
   const pendingTransferToComplete = transferToComplete &&
     session.transfers.find((transfer) => transfer.id === transferToComplete)?.status !== 'completed'
     ? transferToComplete
@@ -34,14 +37,12 @@ export function SessionDetailModal({ session, onClose }: SessionDetailModalProps
   const availableFish = getAvailableFish(state, session.id)
     .filter((fish) => !session.fishIds.includes(fish.id));
   const sessionMortality = state.mortalityLog.filter((log) => log.sessionId === session.id);
-
-  const handleCompleteTransfer = (transferId: string) => {
-    setTransferToComplete(transferId);
-  };
+  const isCompleted = session.status === 'completed';
 
   const handleDeleteSession = () => {
     if (confirm('Are you sure you want to delete this session?')) {
       dispatch({ type: 'DELETE_SESSION', payload: session.id });
+      toast(`Deleted session ${session.name}`, 'info');
       onClose();
     }
   };
@@ -91,6 +92,7 @@ export function SessionDetailModal({ session, onClose }: SessionDetailModalProps
     };
 
     dispatch({ type: 'RECORD_MORTALITY', payload: mortalityLog });
+    toast(`Loss recorded: ${fish.species}${deathQuantity > 1 ? ` ×${deathQuantity}` : ''}`, 'info');
 
     setDeathModal(null);
     setDeathQuantity(1);
@@ -102,137 +104,131 @@ export function SessionDetailModal({ session, onClose }: SessionDetailModalProps
   };
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4" role="dialog" aria-modal="true" aria-labelledby="session-detail-title">
-      <div className="bg-white rounded-lg shadow-xl max-w-4xl w-full max-h-[90vh] overflow-hidden">
+    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="session-detail-title" onClick={onClose}>
+      <div className="modal-panel max-w-4xl max-h-[92vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
         {/* Header */}
-        <div className={`px-6 py-4 ${session.status === 'completed' ? 'bg-green-600' : 'bg-blue-600'} text-white`}>
-          <div className="flex justify-between items-start">
-            <div>
-              <h2 id="session-detail-title" className="text-xl font-semibold">{session.name}</h2>
-              <p className="text-sm opacity-90">
-                Started: {formatDateTime(session.startDate)}
-              </p>
+        <div className={`px-5 py-4 text-white shrink-0 ${isCompleted ? 'bg-kelp-600' : 'bg-abyss-900 bg-[radial-gradient(500px_90px_at_15%_-20px,rgb(44_188_192/0.35),transparent_70%)]'}`}>
+          <div className="flex justify-between items-start gap-3">
+            <div className="min-w-0">
+              <h2 id="session-detail-title" className="font-display text-xl font-bold truncate">{session.name}</h2>
+              <p className="text-sm opacity-75">Started {formatDateTime(session.startDate)}</p>
             </div>
             <button
               onClick={onClose}
               aria-label="Close session details"
-              className="text-white/80 hover:text-white p-1"
+              className="text-white/70 hover:text-white p-1 cursor-pointer shrink-0"
             >
-              <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+              <svg className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
               </svg>
             </button>
           </div>
         </div>
 
         {/* Tabs */}
-        <div className="border-b flex" role="tablist" aria-label="Session detail sections">
+        <div className="border-b border-abyss-900/10 flex bg-white shrink-0 overflow-x-auto" role="tablist" aria-label="Session detail sections">
           {(['timeline', 'tubs', 'fish', 'mortality'] as const).map((tab) => (
             <button
               key={tab}
               role="tab"
               aria-selected={activeTab === tab}
               onClick={() => setActiveTab(tab)}
-              className={`px-6 py-3 font-medium capitalize ${
+              className={`px-4 sm:px-6 py-3 font-semibold capitalize text-sm whitespace-nowrap cursor-pointer transition-colors ${
                 activeTab === tab
-                  ? 'border-b-2 border-blue-600 text-blue-600'
-                  : 'text-gray-500 hover:text-gray-700'
+                  ? 'border-b-2 border-lagoon-600 text-lagoon-700'
+                  : 'text-abyss-900/50 hover:text-abyss-800'
               }`}
             >
-              {tab === 'mortality' ? `Deaths (${sessionMortality.length})` : tab}
+              {tab === 'mortality' ? `Losses (${sessionMortality.length})` : tab}
             </button>
           ))}
         </div>
 
         {/* Content */}
-        <div className="p-6 overflow-y-auto max-h-[calc(90vh-200px)]">
+        <div className="p-4 sm:p-6 overflow-y-auto flex-1">
           {activeTab === 'timeline' && (
             <div className="space-y-4">
-              <div className="flex items-center gap-4 mb-6 p-4 bg-gray-50 rounded-lg">
+              <div className="flex items-center gap-4 mb-2 p-4 card">
                 <div className="text-center">
-                  <div className="text-3xl font-bold text-blue-600">
+                  <div className="font-mono text-3xl font-bold text-lagoon-700">
                     {session.transfers.filter((t) => t.status === 'completed').length}
                   </div>
-                  <div className="text-sm text-gray-500">Completed</div>
+                  <div className="text-xs font-semibold uppercase tracking-wider text-abyss-900/45">Completed</div>
                 </div>
-                <div className="text-2xl text-gray-300">/</div>
+                <div className="text-2xl text-abyss-900/20">/</div>
                 <div className="text-center">
-                  <div className="text-3xl font-bold text-gray-400">
+                  <div className="font-mono text-3xl font-bold text-abyss-900/35">
                     {session.transfers.length}
                   </div>
-                  <div className="text-sm text-gray-500">Total</div>
+                  <div className="text-xs font-semibold uppercase tracking-wider text-abyss-900/45">Total</div>
                 </div>
               </div>
 
               {session.transfers.map((transfer, idx) => {
                 const status = getTransferStatus(transfer, now);
                 const time = getTimeUntilTransfer(transfer, now);
+                const completedBy = transfer.completedByUserId === user?.id ? user?.username : transfer.completedByUserId;
                 return (
                   <div
                     key={transfer.id}
-                    className={`border rounded-lg p-4 ${
+                    className={`border rounded-2xl p-4 bg-white ${
                       status === 'completed'
-                        ? 'border-green-200 bg-green-50'
+                        ? 'border-kelp-200 bg-kelp-50/60'
                         : status === 'overdue'
-                        ? 'border-red-200 bg-red-50'
-                        : 'border-gray-200'
+                        ? 'border-coral-200 bg-coral-50/60'
+                        : 'border-abyss-900/10'
                     }`}
                   >
-                    <div className="flex justify-between items-start">
+                    <div className="flex justify-between items-start gap-3">
                       <div>
                         <div className="flex items-center gap-2">
-                          <span className="font-semibold text-lg">
+                          <span className="font-display font-bold text-lg text-abyss-900">
                             Transfer {idx + 1}
                           </span>
                           {transfer.hydrogenPeroxideBath && (
-                            <span className="bg-blue-100 text-blue-700 text-xs px-2 py-1 rounded">
-                              H2O2 Bath
-                            </span>
+                            <span className="badge bg-lagoon-100 text-lagoon-700">H2O2 Bath</span>
                           )}
                         </div>
-                        <div className="text-gray-600">
+                        <div className="text-abyss-900/60 text-sm">
                           {formatDateTime(transfer.scheduledDate)}
                         </div>
                         {transfer.completedDate && (
-                          <div className="text-green-600 text-sm mt-1">
-                            Completed: {formatDateTime(transfer.completedDate)}
+                          <div className="text-kelp-600 text-sm mt-1">
+                            Completed {formatDateTime(transfer.completedDate)}
                           </div>
                         )}
                         {status === 'completed' && (
-                          <div className="mt-2 text-xs text-gray-600 space-y-0.5">
+                          <div className="mt-2 text-xs text-abyss-900/55 space-y-0.5">
                             {transfer.actualStartDate && <div>Actual start: {formatDateTime(transfer.actualStartDate)}</div>}
-                            {transfer.completedByUserId && <div>Staff ID: {transfer.completedByUserId}</div>}
+                            {transfer.completedByUserId && <div>Staff: {completedBy}</div>}
                             {transfer.movements && <div>Recorded movements: {transfer.movements.length}</div>}
                             {transfer.checklist && <div>Preparation checklist: complete</div>}
                             {transfer.notes && <div>Notes: {transfer.notes}</div>}
                           </div>
                         )}
                       </div>
-                      <div className="text-right">
+                      <div className="text-right shrink-0">
                         {status === 'completed' ? (
-                          <span className="bg-green-500 text-white px-3 py-1 rounded-full text-sm">
-                            Completed
-                          </span>
+                          <span className="badge bg-kelp-500 text-white px-3 py-1">Completed</span>
                         ) : status === 'overdue' ? (
                           <div>
-                            <span className="bg-red-500 text-white px-3 py-1 rounded-full text-sm">
-                              Overdue
-                            </span>
-                            <div className="text-red-600 font-bold mt-1">
+                            <span className="badge bg-coral-500 text-white px-3 py-1">Overdue</span>
+                            <div className="text-coral-600 font-mono font-bold mt-1">
                               -{time.hours}h {time.minutes}m
                             </div>
                           </div>
                         ) : (
-                          <div className="text-gray-600">
+                          <div className="text-abyss-900/60 font-mono text-sm">
                             {time.hours}h {time.minutes}m remaining
                           </div>
                         )}
                       </div>
                     </div>
-                    {status !== 'completed' && session.transfers.find((item) => item.status !== 'completed')?.id === transfer.id && (
+                    {canEdit && status !== 'completed' &&
+                      session.transfers.find((item) => item.status !== 'completed')?.id === transfer.id && (
                       <button
-                        onClick={() => handleCompleteTransfer(transfer.id)}
-                        className="mt-3 w-full bg-green-600 text-white py-2 rounded-lg hover:bg-green-700"
+                        onClick={() => setTransferToComplete(transfer.id)}
+                        className="mt-3 w-full btn-primary"
                       >
                         Perform Transfer
                       </button>
@@ -245,49 +241,47 @@ export function SessionDetailModal({ session, onClose }: SessionDetailModalProps
 
           {activeTab === 'tubs' && (
             <div className="space-y-6">
-              <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+              <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
                 {session.tubs.map((tub) => {
-                  const tubFish = sessionFish.filter((f) =>
-                    tub.fishIds.includes(f.id)
-                  );
+                  const tubFish = sessionFish.filter((f) => tub.fishIds.includes(f.id));
                   return (
                     <div
                       key={tub.id}
-                      className="border-2 border-dashed border-gray-300 rounded-lg p-4 bg-gray-50 min-h-[120px]"
+                      className="border-2 border-dashed border-abyss-900/15 rounded-2xl p-3 bg-white min-h-[120px]"
                     >
-                      <h4 className="font-semibold text-lg mb-2 text-gray-700">{tub.name}</h4>
+                      <h4 className="font-display font-bold mb-2 text-abyss-800">{tub.name}</h4>
                       {tubFish.length === 0 ? (
-                        <p className="text-gray-400 text-sm italic">Drag fish here or assign below</p>
+                        <p className="text-abyss-900/35 text-xs italic">Empty — assign fish below</p>
                       ) : (
-                        <div className="space-y-2">
+                        <div className="space-y-1.5">
                           {tubFish.map((fish) => {
-                            const owner = state.owners.find(
-                              (o) => o.id === fish.ownerId
-                            );
+                            const owner = state.owners.find((o) => o.id === fish.ownerId);
                             return (
                               <div
                                 key={fish.id}
-                                className="flex items-center justify-between gap-2 text-sm bg-white p-2 rounded border"
+                                className="flex items-center justify-between gap-2 text-xs bg-lagoon-50 border border-lagoon-100 p-2 rounded-lg"
                               >
-                                <div className="flex items-center gap-2">
+                                <div className="flex items-center gap-1.5 min-w-0">
                                   <div
-                                    className="w-3 h-3 rounded-full shrink-0"
+                                    className="w-2.5 h-2.5 rounded-full shrink-0"
                                     style={{ backgroundColor: owner?.color }}
                                   />
-                                  <span className="truncate">
+                                  <span className="truncate font-medium text-abyss-900">
                                     {fish.species}
-                                    {fish.quantity > 1 && ` x${fish.quantity}`}
+                                    {fish.quantity > 1 && ` ×${fish.quantity}`}
                                   </span>
                                 </div>
-                                <button
-                                  onClick={() => handleAssignFishToTub(fish.id, '')}
-                                  className="text-gray-400 hover:text-red-500 shrink-0"
-                                  title="Remove from tub"
-                                >
-                                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                                  </svg>
-                                </button>
+                                {canEdit && (
+                                  <button
+                                    onClick={() => handleAssignFishToTub(fish.id, '')}
+                                    className="text-abyss-900/30 hover:text-coral-500 shrink-0 cursor-pointer"
+                                    title="Remove from tub"
+                                  >
+                                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                                      <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                                    </svg>
+                                  </button>
+                                )}
                               </div>
                             );
                           })}
@@ -300,36 +294,38 @@ export function SessionDetailModal({ session, onClose }: SessionDetailModalProps
 
               {/* Unassigned Fish */}
               {sessionFish.filter((f) => !getFishTub(f.id)).length > 0 && (
-                <div className="border-t pt-4">
-                  <h4 className="font-medium text-gray-700 mb-3">Unassigned Fish</h4>
+                <div className="border-t border-abyss-900/10 pt-4">
+                  <h4 className="font-semibold text-abyss-800 mb-3 text-sm">Unassigned Fish</h4>
                   <div className="space-y-2">
                     {sessionFish.filter((f) => !getFishTub(f.id)).map((fish) => {
                       const owner = state.owners.find((o) => o.id === fish.ownerId);
                       return (
                         <div
                           key={fish.id}
-                          className="flex items-center justify-between p-2 bg-yellow-50 border border-yellow-200 rounded"
+                          className="flex items-center justify-between gap-2 p-2.5 bg-sand-50 border border-sand-200 rounded-xl"
                         >
-                          <div className="flex items-center gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
                             <div
-                              className="w-3 h-3 rounded-full"
+                              className="w-3 h-3 rounded-full shrink-0"
                               style={{ backgroundColor: owner?.color }}
                             />
-                            <span>{fish.species}{fish.quantity > 1 && ` x${fish.quantity}`}</span>
-                            <span className="text-gray-500 text-sm">({owner?.name})</span>
+                            <span className="text-sm font-medium truncate">
+                              {fish.species}{fish.quantity > 1 && ` ×${fish.quantity}`}
+                            </span>
+                            <span className="text-abyss-900/50 text-xs shrink-0">({owner?.name})</span>
                           </div>
-                          <select
-                            value=""
-                            onChange={(e) => handleAssignFishToTub(fish.id, e.target.value)}
-                            className="border rounded px-2 py-1 text-sm"
-                          >
-                            <option value="">Assign to tub...</option>
-                            {session.tubs.map((tub) => (
-                              <option key={tub.id} value={tub.id}>
-                                {tub.name}
-                              </option>
-                            ))}
-                          </select>
+                          {canEdit && (
+                            <select
+                              value=""
+                              onChange={(e) => handleAssignFishToTub(fish.id, e.target.value)}
+                              className="input w-auto py-1 text-xs"
+                            >
+                              <option value="">Assign to tub…</option>
+                              {session.tubs.map((tub) => (
+                                <option key={tub.id} value={tub.id}>{tub.name}</option>
+                              ))}
+                            </select>
+                          )}
                         </div>
                       );
                     })}
@@ -341,27 +337,22 @@ export function SessionDetailModal({ session, onClose }: SessionDetailModalProps
 
           {activeTab === 'fish' && (
             <div className="space-y-4">
-              {/* Add Fish Button */}
-              {session.status === 'active' && (
+              {session.status === 'active' && canEdit && (
                 <div className="flex justify-end">
-                  <button
-                    onClick={() => setShowAddFish(!showAddFish)}
-                    className="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700 flex items-center gap-2"
-                  >
-                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+                  <button onClick={() => setShowAddFish(!showAddFish)} className="btn-primary">
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
                     </svg>
                     Add Fish to Session
                   </button>
                 </div>
               )}
 
-              {/* Add Fish Panel */}
               {showAddFish && (
-                <div className="bg-green-50 border border-green-200 rounded-lg p-4">
-                  <h4 className="font-medium text-green-800 mb-3">Available Fish</h4>
+                <div className="bg-kelp-50 border border-kelp-200 rounded-2xl p-4">
+                  <h4 className="font-semibold text-kelp-700 mb-3 text-sm">Available Fish</h4>
                   {availableFish.length === 0 ? (
-                    <p className="text-green-700 text-sm">No available fish to add. Add new fish in the Fish tab first.</p>
+                    <p className="text-kelp-700 text-sm">No available fish to add. Add new fish in the Fish tab first.</p>
                   ) : (
                     <div className="space-y-2 max-h-48 overflow-y-auto">
                       {availableFish.map((fish) => {
@@ -369,19 +360,21 @@ export function SessionDetailModal({ session, onClose }: SessionDetailModalProps
                         return (
                           <div
                             key={fish.id}
-                            className="flex items-center justify-between p-2 bg-white rounded border"
+                            className="flex items-center justify-between p-2 bg-white rounded-xl border border-abyss-900/8"
                           >
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
                               <div
-                                className="w-3 h-3 rounded-full"
+                                className="w-3 h-3 rounded-full shrink-0"
                                 style={{ backgroundColor: owner?.color }}
                               />
-                              <span>{fish.species}{fish.quantity > 1 && ` x${fish.quantity}`}</span>
-                              <span className="text-gray-500 text-sm">({owner?.name})</span>
+                              <span className="text-sm font-medium truncate">
+                                {fish.species}{fish.quantity > 1 && ` ×${fish.quantity}`}
+                              </span>
+                              <span className="text-abyss-900/50 text-xs shrink-0">({owner?.name})</span>
                             </div>
                             <button
                               onClick={() => handleAddFishToSession(fish.id)}
-                              className="bg-green-600 text-white px-3 py-1 rounded text-sm hover:bg-green-700"
+                              className="btn-primary px-3 py-1 text-xs"
                             >
                               Add
                             </button>
@@ -393,9 +386,8 @@ export function SessionDetailModal({ session, onClose }: SessionDetailModalProps
                 </div>
               )}
 
-              {/* Session Fish List */}
               {sessionFish.length === 0 ? (
-                <p className="text-gray-500 text-center py-8">
+                <p className="text-abyss-900/50 text-center py-8 text-sm">
                   No fish assigned to this session.
                 </p>
               ) : (
@@ -406,63 +398,63 @@ export function SessionDetailModal({ session, onClose }: SessionDetailModalProps
                     return (
                       <div
                         key={fish.id}
-                        className="flex items-center justify-between p-3 border rounded-lg bg-white"
+                        className="flex items-center justify-between gap-2 p-3 border border-abyss-900/10 rounded-xl bg-white"
                       >
-                        <div className="flex items-center gap-3">
+                        <div className="flex items-center gap-3 min-w-0">
                           <div
                             className="w-4 h-4 rounded-full shrink-0"
                             style={{ backgroundColor: owner?.color }}
                           />
-                          <div>
-                            <div className="font-medium">
+                          <div className="min-w-0">
+                            <div className="font-semibold text-sm text-abyss-900 truncate">
                               {fish.species}
-                              {fish.quantity > 1 && ` x ${fish.quantity}`}
+                              {fish.quantity > 1 && ` ×${fish.quantity}`}
                             </div>
-                            <div className="text-sm text-gray-500">
-                              Owner: {owner?.name || 'Unknown'}
-                              {currentTub && ` • ${currentTub.name}`}
+                            <div className="text-xs text-abyss-900/50 truncate">
+                              {owner?.name || 'Unknown'}
+                              {currentTub && ` · ${currentTub.name}`}
                             </div>
                           </div>
                         </div>
-                        <div className="flex items-center gap-2">
-                          <select
-                            value={currentTub?.id || ''}
-                            onChange={(e) => handleAssignFishToTub(fish.id, e.target.value)}
-                            className="border rounded px-2 py-1 text-sm"
-                          >
-                            <option value="">No tub</option>
-                            {session.tubs.map((tub) => (
-                              <option key={tub.id} value={tub.id}>
-                                {tub.name}
-                              </option>
-                            ))}
-                          </select>
-                          {session.status === 'active' && (
-                            <>
-                              <button
-                                onClick={() => {
-                                  setDeathModal({ fishId: fish.id, quantity: fish.quantity });
-                                  setDeathQuantity(1);
-                                }}
-                                className="p-2 text-gray-500 hover:text-red-600 hover:bg-red-50 rounded"
-                                title="Mark as deceased"
-                              >
-                                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636" />
-                                </svg>
-                              </button>
-                              <button
-                                onClick={() => handleRemoveFishFromSession(fish.id)}
-                                className="p-2 text-gray-500 hover:text-orange-600 hover:bg-orange-50 rounded"
-                                title="Remove from session"
-                              >
-                                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
-                                </svg>
-                              </button>
-                            </>
-                          )}
-                        </div>
+                        {canEdit && (
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <select
+                              value={currentTub?.id || ''}
+                              onChange={(e) => handleAssignFishToTub(fish.id, e.target.value)}
+                              className="input w-auto py-1 text-xs"
+                            >
+                              <option value="">No tub</option>
+                              {session.tubs.map((tub) => (
+                                <option key={tub.id} value={tub.id}>{tub.name}</option>
+                              ))}
+                            </select>
+                            {session.status === 'active' && (
+                              <>
+                                <button
+                                  onClick={() => {
+                                    setDeathModal({ fishId: fish.id, quantity: fish.quantity });
+                                    setDeathQuantity(1);
+                                  }}
+                                  className="icon-btn hover:text-coral-600 hover:bg-coral-50"
+                                  title="Record a loss"
+                                >
+                                  <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636" />
+                                  </svg>
+                                </button>
+                                <button
+                                  onClick={() => handleRemoveFishFromSession(fish.id)}
+                                  className="icon-btn hover:text-sand-600 hover:bg-sand-50"
+                                  title="Remove from session"
+                                >
+                                  <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+                                  </svg>
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        )}
                       </div>
                     );
                   })}
@@ -474,50 +466,45 @@ export function SessionDetailModal({ session, onClose }: SessionDetailModalProps
           {activeTab === 'mortality' && (
             <div className="space-y-4">
               {sessionMortality.length === 0 ? (
-                <div className="text-center py-8 text-gray-500">
-                  <svg className="w-12 h-12 mx-auto text-gray-300 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                <div className="text-center py-8 text-abyss-900/50">
+                  <svg className="w-12 h-12 mx-auto text-kelp-300 mb-3" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
                   </svg>
-                  <p>No deaths recorded in this session.</p>
+                  <p className="text-sm">No losses recorded in this session.</p>
                 </div>
               ) : (
                 <div className="space-y-3">
-                  <div className="bg-gray-100 p-3 rounded-lg">
-                    <div className="text-sm text-gray-600">
-                      Total deaths: <span className="font-semibold text-red-600">{sessionMortality.reduce((sum, log) => sum + log.quantity, 0)}</span>
+                  <div className="card p-3">
+                    <div className="text-sm text-abyss-900/60">
+                      Total losses: <span className="font-mono font-bold text-coral-600">{sessionMortality.reduce((sum, log) => sum + log.quantity, 0)}</span>
                     </div>
                   </div>
                   {sessionMortality.map((log) => {
                     const owner = state.owners.find((o) => o.id === log.ownerId);
                     const tub = session.tubs.find((t) => t.id === log.tubId);
                     return (
-                      <div
-                        key={log.id}
-                        className="border border-red-200 bg-red-50 rounded-lg p-4"
-                      >
-                        <div className="flex justify-between items-start">
-                          <div className="flex items-center gap-3">
+                      <div key={log.id} className="border border-coral-200 bg-coral-50/70 rounded-2xl p-4">
+                        <div className="flex justify-between items-start gap-3">
+                          <div className="flex items-center gap-3 min-w-0">
                             <div
                               className="w-4 h-4 rounded-full shrink-0"
                               style={{ backgroundColor: owner?.color }}
                             />
-                            <div>
-                              <div className="font-medium text-red-800">
+                            <div className="min-w-0">
+                              <div className="font-semibold text-coral-700 text-sm">
                                 {log.species}
-                                {log.quantity > 1 && ` x ${log.quantity}`}
+                                {log.quantity > 1 && ` ×${log.quantity}`}
                               </div>
-                              <div className="text-sm text-red-600">
-                                Owner: {owner?.name || 'Unknown'}
-                                {tub && ` • ${tub.name}`}
+                              <div className="text-xs text-coral-600/80">
+                                {owner?.name || 'Unknown'}
+                                {tub && ` · ${tub.name}`}
                               </div>
                               {log.notes && (
-                                <div className="text-sm text-gray-600 mt-1">
-                                  Note: {log.notes}
-                                </div>
+                                <div className="text-xs text-abyss-900/60 mt-1">Note: {log.notes}</div>
                               )}
                             </div>
                           </div>
-                          <div className="text-sm text-gray-500">
+                          <div className="text-xs text-abyss-900/45 shrink-0">
                             {formatDateTime(log.date)}
                           </div>
                         </div>
@@ -531,87 +518,86 @@ export function SessionDetailModal({ session, onClose }: SessionDetailModalProps
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-4 bg-gray-50 flex justify-between items-center border-t">
-          <button
-            onClick={handleDeleteSession}
-            className="text-red-600 hover:text-red-800 text-sm"
-          >
-            Delete Session
-          </button>
-          <button
-            onClick={onClose}
-            className="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300"
-          >
+        <div className="px-5 py-4 bg-white/60 flex justify-between items-center border-t border-abyss-900/8 shrink-0">
+          {canEdit ? (
+            <button onClick={handleDeleteSession} className="text-coral-600 hover:text-coral-500 text-sm font-semibold cursor-pointer">
+              Delete Session
+            </button>
+          ) : <span />}
+          <button onClick={onClose} className="btn-outline">
             Close
           </button>
         </div>
       </div>
 
       {pendingTransferToComplete && (
-        <TransferCompletionModal
-          session={session}
-          transferId={pendingTransferToComplete}
-          fish={sessionFish}
-          onClose={() => setTransferToComplete(null)}
-          onSubmit={(payload) => {
-            dispatch({ type: 'COMPLETE_TRANSFER', payload });
-          }}
-        />
+        <div onClick={(e) => e.stopPropagation()}>
+          <TransferCompletionModal
+            session={session}
+            transferId={pendingTransferToComplete}
+            fish={sessionFish}
+            onClose={() => setTransferToComplete(null)}
+            onSubmit={(payload) => {
+              dispatch({ type: 'COMPLETE_TRANSFER', payload });
+              toast('Transfer recorded');
+            }}
+          />
+        </div>
       )}
 
       {/* Death Modal */}
       {deathModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-60" role="dialog" aria-modal="true" aria-labelledby="record-death-title">
-          <div className="bg-white rounded-lg shadow-xl max-w-md w-full mx-4">
-            <div className="px-6 py-4 bg-red-600 text-white rounded-t-lg">
-              <h3 id="record-death-title" className="text-lg font-semibold">Record Fish Death</h3>
+        <div
+          className="modal-backdrop z-60"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="record-death-title"
+          onClick={(e) => { e.stopPropagation(); setDeathModal(null); }}
+        >
+          <div className="modal-panel max-w-md" onClick={(e) => e.stopPropagation()}>
+            <div className="px-5 py-4 bg-coral-600 text-white">
+              <h3 id="record-death-title" className="font-display text-lg font-bold">Record a Loss</h3>
             </div>
-            <div className="p-6 space-y-4">
-              <p className="text-gray-600">
-                How many fish died?
-              </p>
+            <div className="p-5 space-y-4">
+              <p className="text-abyss-900/70 text-sm">How many fish were lost?</p>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Quantity (max: {deathModal.quantity})
-                </label>
+                <label htmlFor="death-quantity" className="label">Quantity (max {deathModal.quantity})</label>
                 <input
+                  id="death-quantity"
                   type="number"
                   value={deathQuantity}
                   onChange={(e) => setDeathQuantity(Math.min(deathModal.quantity, Math.max(1, Number(e.target.value))))}
                   min={1}
                   max={deathModal.quantity}
-                  className="w-full border border-gray-300 rounded-lg px-3 py-2"
+                  className="input font-mono"
+                  autoFocus
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Notes (optional)
-                </label>
+                <label htmlFor="death-notes" className="label">Notes (optional)</label>
                 <textarea
+                  id="death-notes"
                   value={deathNotes}
                   onChange={(e) => setDeathNotes(e.target.value)}
-                  placeholder="e.g., Cause of death, observations..."
+                  placeholder="e.g., Cause of death, observations…"
                   rows={2}
-                  className="w-full border border-gray-300 rounded-lg px-3 py-2"
+                  className="input"
                 />
               </div>
             </div>
-            <div className="px-6 py-4 bg-gray-50 flex justify-end gap-3 rounded-b-lg">
+            <div className="px-5 py-4 bg-white/60 border-t border-abyss-900/8 flex justify-end gap-2">
               <button
                 onClick={() => {
                   setDeathModal(null);
                   setDeathQuantity(1);
                   setDeathNotes('');
                 }}
-                className="px-4 py-2 text-gray-600 hover:bg-gray-200 rounded-lg"
+                className="btn-ghost"
               >
                 Cancel
               </button>
-              <button
-                onClick={handleMarkDeceased}
-                className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700"
-              >
-                Record Death
+              <button onClick={handleMarkDeceased} className="btn-danger">
+                Record Loss
               </button>
             </div>
           </div>

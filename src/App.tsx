@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { AppProvider, useApp } from './context/AppContext';
-import { Header, Dashboard, OwnerManager, FishManager, FishDatabase, Statistics } from './components';
+import { ToastProvider } from './components/Toast';
+import { Header, Dashboard, OwnerManager, FishManager, FishDatabase, Statistics, History } from './components';
+import type { Tab } from './components/Header';
 import { LoginScreen } from './components/LoginScreen';
 import { UserManager } from './components/UserManager';
-
-type Tab = 'dashboard' | 'owners' | 'fish' | 'database' | 'stats' | 'users';
 
 function AppContent() {
   const [activeTab, setActiveTab] = useState<Tab>('dashboard');
@@ -12,10 +12,16 @@ function AppContent() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-gray-100 flex items-center justify-center">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4"></div>
-          <p className="text-gray-600">Loading data...</p>
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="text-center animate-rise">
+          <div className="w-14 h-14 mx-auto mb-4 rounded-2xl bg-abyss-900 flex items-center justify-center shadow-lift">
+            <svg className="w-8 h-8 text-lagoon-300 animate-pulse" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M4.5 12c2.2-3.4 5.6-5.3 9-5.3 2.3 0 4.2.8 5.7 2.3l-1.9 3 1.9 3c-1.5 1.5-3.4 2.3-5.7 2.3-3.4 0-6.8-1.9-9-5.3z" />
+              <path d="M4.5 12 2 9v6l2.5-3z" />
+            </svg>
+          </div>
+          <p className="font-display font-semibold text-abyss-800">Filling the tubs…</p>
+          <p className="text-sm text-abyss-900/50 mt-1">Loading quarantine data</p>
         </div>
       </div>
     );
@@ -23,12 +29,14 @@ function AppContent() {
 
   if (loadStatus === 'failed') {
     return (
-      <main className="min-h-screen bg-gray-100 flex items-center justify-center p-4">
-        <div className="bg-white rounded-lg shadow p-6 max-w-md text-center">
-          <h1 className="text-xl font-bold text-red-700 mb-2">Data could not be loaded</h1>
-          <p className="text-gray-600 mb-4">The tracker is read-only until a valid server snapshot loads. No empty data will be saved.</p>
-          {lastSyncError && <p role="alert" className="text-sm text-red-600 mb-4">{lastSyncError}</p>}
-          <button onClick={refresh} className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700">Retry loading</button>
+      <main className="min-h-screen flex items-center justify-center p-4">
+        <div className="card p-6 max-w-md text-center animate-rise">
+          <h1 className="font-display text-xl font-bold text-coral-600 mb-2">Data could not be loaded</h1>
+          <p className="text-abyss-900/60 text-sm mb-4">
+            The tracker is read-only until a valid server snapshot loads. No empty data will be saved.
+          </p>
+          {lastSyncError && <p role="alert" className="text-sm text-coral-600 mb-4">{lastSyncError}</p>}
+          <button onClick={refresh} className="btn-primary">Retry loading</button>
         </div>
       </main>
     );
@@ -39,44 +47,36 @@ function AppContent() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-100">
-      <Header activeTab={activeTab} onTabChange={setActiveTab} showUsers={user.role === 'admin'} />
-      <div className="bg-slate-800 text-white px-4 py-1.5 text-xs flex items-center justify-end gap-3">
-        <span>{user.username} · {user.role}</span>
-        <button onClick={logout} className="underline hover:no-underline">Sign out</button>
-      </div>
+    <div className="min-h-screen">
+      <Header
+        activeTab={activeTab}
+        onTabChange={setActiveTab}
+        user={user}
+        onLogout={logout}
+        isSyncing={isSyncing}
+        hasSyncError={!!lastSyncError}
+        onRetrySync={refresh}
+      />
 
       {user.role === 'viewer' && (
-        <div className="bg-amber-50 border-b border-amber-200 text-amber-800 px-4 py-2 text-sm text-center">
+        <div className="bg-sand-50 border-b border-sand-200 text-sand-700 px-4 py-2 text-sm text-center font-medium">
           Read-only account: operational changes are disabled.
         </div>
       )}
 
-      {/* Sync Status Bar */}
-      {(isSyncing || lastSyncError) && (
+      {lastSyncError && (
         <div
-          role={lastSyncError ? 'alert' : 'status'}
-          aria-live={lastSyncError ? 'assertive' : 'polite'}
-          className={`px-4 py-2 text-sm flex items-center justify-center gap-2 ${
-          lastSyncError ? 'bg-red-100 text-red-700' : 'bg-blue-100 text-blue-700'
-        }`}>
-          {isSyncing && !lastSyncError && (
-            <>
-              <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-600"></div>
-              <span>Syncing...</span>
-            </>
-          )}
-          {lastSyncError && (
-            <>
-              <span>Sync error: {lastSyncError}</span>
-              <button
-                onClick={refresh}
-                className="ml-2 px-2 py-1 bg-red-200 hover:bg-red-300 rounded text-xs"
-              >
-                Retry
-              </button>
-            </>
-          )}
+          role="alert"
+          aria-live="assertive"
+          className="bg-coral-50 border-b border-coral-200 px-4 py-2 text-sm flex items-center justify-center gap-3 text-coral-700"
+        >
+          <span className="font-medium">Sync error: {lastSyncError}</span>
+          <button
+            onClick={refresh}
+            className="px-2.5 py-1 bg-coral-600 text-white hover:bg-coral-500 rounded-lg text-xs font-semibold cursor-pointer"
+          >
+            Retry
+          </button>
         </div>
       )}
 
@@ -85,6 +85,7 @@ function AppContent() {
         {activeTab === 'owners' && <OwnerManager />}
         {activeTab === 'fish' && <FishManager />}
         {activeTab === 'database' && <FishDatabase />}
+        {activeTab === 'history' && <History />}
         {activeTab === 'stats' && <Statistics />}
         {activeTab === 'users' && user.role === 'admin' && <UserManager />}
       </main>
@@ -95,7 +96,9 @@ function AppContent() {
 function App() {
   return (
     <AppProvider>
-      <AppContent />
+      <ToastProvider>
+        <AppContent />
+      </ToastProvider>
     </AppProvider>
   );
 }

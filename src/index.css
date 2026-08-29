@@ -1,14 +1,203 @@
 @import "tailwindcss";
 
+@theme {
+  --font-display: "Bricolage Grotesque", "Instrument Sans", system-ui, sans-serif;
+  --font-sans: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "Spline Sans Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Sea-glass page ground */
+  --color-foam: #edf3f4;
+
+  /* Deep ocean ink */
+  --color-abyss-950: #04141d;
+  --color-abyss-900: #072330;
+  --color-abyss-800: #0b3446;
+  --color-abyss-700: #11475e;
+  --color-abyss-600: #175c78;
+  --color-abyss-100: #d5e5ec;
+
+  /* Bioluminescent teal — primary actions */
+  --color-lagoon-50: #eafcfb;
+  --color-lagoon-100: #cef5f2;
+  --color-lagoon-200: #9fe9e6;
+  --color-lagoon-300: #5fd6d5;
+  --color-lagoon-400: #2cbcc0;
+  --color-lagoon-500: #159ba3;
+  --color-lagoon-600: #107c86;
+  --color-lagoon-700: #12636c;
+  --color-lagoon-800: #144f57;
+
+  /* Coral — urgency, overdue, destructive */
+  --color-coral-50: #fff0ec;
+  --color-coral-100: #ffddd4;
+  --color-coral-200: #ffbcab;
+  --color-coral-300: #ff9078;
+  --color-coral-400: #fb6a4d;
+  --color-coral-500: #ef4826;
+  --color-coral-600: #d13317;
+  --color-coral-700: #a92813;
+
+  /* Kelp — success, survival, money collected */
+  --color-kelp-50: #edfaf0;
+  --color-kelp-100: #d3f2dc;
+  --color-kelp-200: #a8e4bb;
+  --color-kelp-300: #72cf92;
+  --color-kelp-400: #3fb46c;
+  --color-kelp-500: #239851;
+  --color-kelp-600: #187a41;
+  --color-kelp-700: #146136;
+
+  /* Sand — pending, warnings, outstanding money */
+  --color-sand-50: #fdf8ee;
+  --color-sand-100: #f8eed3;
+  --color-sand-200: #efdca4;
+  --color-sand-300: #e6c675;
+  --color-sand-400: #dcae4a;
+  --color-sand-600: #a87b1e;
+  --color-sand-700: #86601a;
+
+  --shadow-card: 0 1px 2px rgb(7 35 48 / 0.05), 0 10px 28px -14px rgb(7 35 48 / 0.18);
+  --shadow-lift: 0 2px 4px rgb(7 35 48 / 0.08), 0 20px 44px -18px rgb(7 35 48 / 0.3);
+}
+
 :root {
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  color-scheme: light;
 }
 
 body {
   margin: 0;
   min-height: 100vh;
+  font-family: var(--font-sans);
+  background-color: var(--color-foam);
+  background-image:
+    radial-gradient(1100px 420px at 85% -140px, rgb(44 188 192 / 0.14), transparent 65%),
+    radial-gradient(900px 380px at 0% -160px, rgb(7 35 48 / 0.08), transparent 60%);
+  background-repeat: no-repeat;
+  color: var(--color-abyss-900);
+  -webkit-font-smoothing: antialiased;
 }
 
 #root {
   min-height: 100vh;
+}
+
+::selection {
+  background: var(--color-lagoon-200);
+  color: var(--color-abyss-900);
+}
+
+h1, h2, h3 {
+  font-family: var(--font-display);
+}
+
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+*::-webkit-scrollbar-thumb {
+  background: rgb(7 35 48 / 0.18);
+  border-radius: 8px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: rgb(7 35 48 / 0.32);
+  background-clip: content-box;
+  border: 2px solid transparent;
+}
+
+@layer components {
+  .card {
+    @apply bg-white rounded-2xl border border-abyss-900/10 shadow-card;
+  }
+
+  .btn,
+  .btn-primary,
+  .btn-ink,
+  .btn-outline,
+  .btn-ghost,
+  .btn-danger {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold
+      transition-all duration-150 cursor-pointer select-none
+      focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lagoon-500
+      active:scale-[0.97] disabled:opacity-40 disabled:cursor-not-allowed disabled:active:scale-100;
+  }
+  .btn-primary {
+    @apply bg-lagoon-600 text-white shadow-sm hover:bg-lagoon-500;
+  }
+  .btn-ink {
+    @apply bg-abyss-900 text-white shadow-sm hover:bg-abyss-700;
+  }
+  .btn-outline {
+    @apply border border-abyss-900/15 bg-white text-abyss-800 hover:border-lagoon-500 hover:text-lagoon-700;
+  }
+  .btn-ghost {
+    @apply text-abyss-700 hover:bg-abyss-900/5;
+  }
+  .btn-danger {
+    @apply bg-coral-600 text-white shadow-sm hover:bg-coral-500;
+  }
+
+  .input {
+    @apply w-full rounded-xl border border-abyss-900/15 bg-white px-3 py-2 text-sm text-abyss-900
+      placeholder:text-abyss-900/35 transition-colors
+      focus:outline-none focus:border-lagoon-500 focus:ring-2 focus:ring-lagoon-400/30;
+  }
+
+  .label {
+    @apply block text-[11px] font-semibold uppercase tracking-[0.08em] text-abyss-700/70 mb-1.5;
+  }
+
+  .chip {
+    @apply inline-flex items-center gap-1.5 rounded-full border border-abyss-900/12 bg-white px-3 py-1.5
+      text-sm font-medium text-abyss-700 transition-all cursor-pointer hover:border-lagoon-500 hover:text-lagoon-700
+      active:scale-[0.97];
+  }
+  .chip-active {
+    @apply border-abyss-900 bg-abyss-900 text-white hover:border-abyss-900 hover:text-white;
+  }
+
+  .badge {
+    @apply inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-bold uppercase tracking-wide;
+  }
+
+  .icon-btn {
+    @apply p-2 rounded-lg text-abyss-900/45 transition-colors cursor-pointer
+      disabled:opacity-30 disabled:cursor-not-allowed;
+  }
+
+  .modal-backdrop {
+    @apply fixed inset-0 bg-abyss-950/60 backdrop-blur-[2px] flex items-center justify-center z-50 p-3 sm:p-4;
+    animation: fade-in 0.15s ease-out;
+  }
+  .modal-panel {
+    @apply bg-foam rounded-2xl shadow-lift w-full overflow-hidden;
+    animation: rise-in 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes rise-in {
+  from { opacity: 0; transform: translateY(14px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(10px) scale(0.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.animate-toast-in {
+  animation: toast-in 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.animate-rise {
+  animation: rise-in 0.3s cubic-bezier(0.16, 1, 0.3, 1) both;
 }

@@ -57,33 +57,40 @@ export function TransferCompletionModal({ session, transferId, fish, onSubmit, o
   };
 
   return (
-    <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-70 p-4" role="dialog" aria-modal="true" aria-labelledby="complete-transfer-title">
-      <div className="bg-white rounded-lg shadow-xl max-w-lg w-full max-h-[90vh] overflow-y-auto">
-        <div className="px-6 py-4 bg-green-700 text-white">
-          <h3 id="complete-transfer-title" className="text-lg font-semibold">Perform transfer</h3>
-          <p className="text-sm text-green-100">Record each source-to-destination movement.</p>
+    <div className="modal-backdrop z-70" role="dialog" aria-modal="true" aria-labelledby="complete-transfer-title">
+      <div className="modal-panel max-w-lg max-h-[90vh] overflow-y-auto">
+        <div className="px-5 py-4 bg-kelp-600 text-white">
+          <h3 id="complete-transfer-title" className="font-display text-lg font-bold">Perform transfer</h3>
+          <p className="text-sm text-kelp-100/90">Record each source-to-destination movement.</p>
         </div>
-        <form onSubmit={handleSubmit} className="p-6 space-y-5">
+        <form onSubmit={handleSubmit} className="p-5 space-y-5">
           <div>
-            <label htmlFor="transfer-actual-start" className="block text-sm font-medium text-gray-700 mb-1">Actual start date and time</label>
-            <input id="transfer-actual-start" type="datetime-local" value={actualStart} onChange={(event) => setActualStart(event.target.value)} required className="w-full border rounded-lg px-3 py-2" />
+            <label htmlFor="transfer-actual-start" className="label">Actual start date and time</label>
+            <input
+              id="transfer-actual-start"
+              type="datetime-local"
+              value={actualStart}
+              onChange={(event) => setActualStart(event.target.value)}
+              required
+              className="input"
+            />
           </div>
 
           <fieldset className="space-y-3">
-            <legend className="font-medium text-gray-800">Fish movements</legend>
+            <legend className="font-display font-bold text-abyss-900">Fish movements</legend>
             {fish.map((item) => {
               const source = currentTub(item.id);
               return (
-                <div key={item.id} className="border rounded-lg p-3">
-                  <div className="font-medium">{item.species}{item.quantity > 1 ? ` × ${item.quantity}` : ''}</div>
-                  <div className="text-xs text-gray-500 mb-2">Source: {source?.name || 'Unassigned'}</div>
-                  <label htmlFor={`destination-${item.id}`} className="block text-sm font-medium text-gray-700 mb-1">Destination for {item.species}</label>
+                <div key={item.id} className="border border-abyss-900/10 bg-white rounded-xl p-3">
+                  <div className="font-semibold text-sm text-abyss-900">{item.species}{item.quantity > 1 ? ` × ${item.quantity}` : ''}</div>
+                  <div className="text-xs text-abyss-900/50 mb-2">Source: {source?.name || 'Unassigned'}</div>
+                  <label htmlFor={`destination-${item.id}`} className="label">Destination for {item.species}</label>
                   <select
                     id={`destination-${item.id}`}
                     value={destinations[item.id]}
                     onChange={(event) => setDestinations((current) => ({ ...current, [item.id]: event.target.value }))}
                     required
-                    className="w-full border rounded-lg px-3 py-2"
+                    className="input"
                   >
                     <option value="">Select clean destination…</option>
                     {session.tubs.filter((tub) => tub.id !== source?.id).map((tub) => (
@@ -95,28 +102,33 @@ export function TransferCompletionModal({ session, transferId, fish, onSubmit, o
             })}
           </fieldset>
 
-          <fieldset className="space-y-2">
-            <legend className="font-medium text-gray-800 mb-2">Required preparation checks</legend>
+          <fieldset className="space-y-2 bg-lagoon-50 border border-lagoon-200 rounded-xl p-3">
+            <legend className="font-display font-bold text-abyss-900 px-1">Required preparation checks</legend>
             {([
               ['destinationReady', 'Destination tub is clean and ready'],
               ['parametersMatched', 'Water parameters are matched'],
               ['equipmentReady', 'Dedicated equipment is ready'],
             ] as const).map(([key, label]) => (
-              <label key={key} className="flex items-start gap-2 text-sm">
-                <input type="checkbox" checked={checklist[key]} onChange={(event) => setChecklist((current) => ({ ...current, [key]: event.target.checked }))} className="mt-0.5 w-5 h-5" />
+              <label key={key} className="flex items-start gap-2 text-sm text-abyss-800 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={checklist[key]}
+                  onChange={(event) => setChecklist((current) => ({ ...current, [key]: event.target.checked }))}
+                  className="mt-0.5 w-5 h-5 accent-lagoon-600"
+                />
                 <span>{label}</span>
               </label>
             ))}
           </fieldset>
 
           <div>
-            <label htmlFor="transfer-notes" className="block text-sm font-medium text-gray-700 mb-1">Notes or deviations</label>
-            <textarea id="transfer-notes" value={notes} onChange={(event) => setNotes(event.target.value)} rows={2} className="w-full border rounded-lg px-3 py-2" />
+            <label htmlFor="transfer-notes" className="label">Notes or deviations</label>
+            <textarea id="transfer-notes" value={notes} onChange={(event) => setNotes(event.target.value)} rows={2} className="input" />
           </div>
 
-          <div className="flex justify-end gap-3 border-t pt-4">
-            <button type="button" onClick={onClose} className="px-4 py-2 text-gray-700 hover:bg-gray-100 rounded-lg">Cancel</button>
-            <button type="submit" disabled={!ready} className="px-4 py-2 bg-green-700 text-white rounded-lg hover:bg-green-800 disabled:opacity-50">Complete transfer</button>
+          <div className="flex justify-end gap-2 border-t border-abyss-900/8 pt-4">
+            <button type="button" onClick={onClose} className="btn-ghost">Cancel</button>
+            <button type="submit" disabled={!ready} className="btn-primary">Complete transfer</button>
           </div>
         </form>
       </div>

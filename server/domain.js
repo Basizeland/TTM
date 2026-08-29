@@ -24,9 +24,12 @@ const fishSchema = z.object({
   initialQuantity: z.number().int().positive().optional(),
   ownerId: id,
   notes: optionalText,
-  status: z.enum(['alive', 'deceased']),
+  status: z.enum(['alive', 'deceased', 'sold']),
   pricing: pricingSchema.optional(),
   isPaid: z.boolean(),
+  addedDate: dateValue.optional(),
+  soldDate: dateValue.optional(),
+  soldPrice: z.number().nonnegative().optional(),
 }).strict();
 
 const fishSpeciesSchema = z.object({
@@ -112,6 +115,17 @@ export const actionSchema = z.discriminatedUnion('type', [
   entityAction('ADD_FISH', fishSchema),
   entityAction('UPDATE_FISH', fishSchema),
   entityAction('DELETE_FISH', id),
+  entityAction('MARK_FISH_SOLD', z.object({
+    fishId: id,
+    soldDate: dateValue,
+    soldPrice: z.number().nonnegative().optional(),
+  }).strict()),
+  entityAction('UNMARK_FISH_SOLD', id),
+  entityAction('TOGGLE_FISH_PAID', id),
+  entityAction('IMPORT_FISH', z.object({
+    owners: z.array(ownerSchema).max(100),
+    fish: z.array(fishSchema).min(1).max(500),
+  }).strict()),
   entityAction('ADD_SESSION', sessionSchema),
   entityAction('DELETE_SESSION', id),
   entityAction('ASSIGN_FISH_TO_TUB', z.object({
@@ -149,6 +163,7 @@ const managerOnly = new Set([
   'UPDATE_SESSION',
   'DELETE_FISH', 'DELETE_SESSION', 'DELETE_MORTALITY_LOG',
   'ADD_FISH_SPECIES', 'UPDATE_FISH_SPECIES', 'DELETE_FISH_SPECIES',
+  'IMPORT_FISH', // bulk import may create owners
 ]);
 
 export function roleCanRunAction(role, actionType) {
@@ -255,7 +270,53 @@ export function applyAction(state, action, actor) {
         status: existing.status,
         species: hasSessionHistory ? existing.species : action.payload.species,
         ownerId: hasSessionHistory ? existing.ownerId : action.payload.ownerId,
+        addedDate: existing.addedDate ?? action.payload.addedDate,
+        soldDate: existing.soldDate,
+        soldPrice: existing.soldPrice,
       }, 'Fish');
+      break;
+    }
+    case 'MARK_FISH_SOLD': {
+      const fish = requireEntity(next.fish, action.payload.fishId, 'Fish');
+      if (fish.status !== 'alive') throw new DomainError('Only living fish can be sold', 409);
+      fish.status = 'sold';
+      fish.soldDate = action.payload.soldDate;
+      fish.soldPrice = action.payload.soldPrice;
+      fish.isPaid = true;
+      // Sold fish leave any active session
+      for (const session of next.sessions) {
+        if (session.status !== 'active') continue;
+        session.fishIds = session.fishIds.filter((fishId) => fishId !== fish.id);
+        for (const tub of session.tubs) tub.fishIds = tub.fishIds.filter((fishId) => fishId !== fish.id);
+      }
+      break;
+    }
+    case 'UNMARK_FISH_SOLD': {
+      const fish = requireEntity(next.fish, action.payload, 'Fish');
+      if (fish.status !== 'sold') throw new DomainError('Fish is not marked as sold', 409);
+      fish.status = 'alive';
+      delete fish.soldDate;
+      delete fish.soldPrice;
+      break;
+    }
+    case 'TOGGLE_FISH_PAID': {
+      const fish = requireEntity(next.fish, action.payload, 'Fish');
+      fish.isPaid = !fish.isPaid;
+      break;
+    }
+    case 'IMPORT_FISH': {
+      for (const owner of action.payload.owners) {
+        next.owners = addUnique(next.owners, owner, 'Owner');
+      }
+      for (const fish of action.payload.fish) {
+        requireEntity(next.owners, fish.ownerId, 'Owner');
+        if (fish.status !== 'alive') throw new DomainError('Imported fish must be alive');
+        if (fish.quantity < 1) throw new DomainError('Imported fish need a positive quantity');
+        next.fish = addUnique(next.fish, {
+          ...fish,
+          initialQuantity: fish.initialQuantity ?? fish.quantity,
+        }, 'Fish');
+      }
       break;
     }
     case 'DELETE_FISH':

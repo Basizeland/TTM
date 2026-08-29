@@ -262,3 +262,41 @@ test('intake through audited transfer works end to end through the command API',
     close();
   }
 });
+
+test('activity feed returns audited commands with the acting username', async () => {
+  const { app, close } = buildTestApp();
+  const agent = request.agent(app);
+  try {
+    assert.equal((await request(app).get('/api/activity')).status, 401);
+
+    await agent.post('/api/auth/login').send({
+      username: 'admin',
+      password: 'correct horse battery staple',
+    });
+    await agent.post('/api/commands').send({
+      expectedRevision: 0,
+      action: { type: 'ADD_OWNER', payload: { id: 'owner-1', name: 'Eastwood', color: '#123456' } },
+    });
+    await agent.post('/api/commands').send({
+      expectedRevision: 1,
+      action: {
+        type: 'ADD_FISH',
+        payload: {
+          id: 'fish-1', species: 'Yellow Tang', quantity: 1, ownerId: 'owner-1',
+          status: 'alive', isPaid: false, addedDate: '2026-08-25T00:00:00.000Z',
+        },
+      },
+    });
+
+    const activity = await agent.get('/api/activity');
+    assert.equal(activity.status, 200);
+    assert.equal(activity.body.entries.length, 2);
+    const [latest, first] = activity.body.entries;
+    assert.equal(latest.action, 'ADD_FISH');
+    assert.equal(latest.actorUsername, 'admin');
+    assert.equal(latest.details.species, 'Yellow Tang');
+    assert.equal(first.action, 'ADD_OWNER');
+  } finally {
+    close();
+  }
+});
