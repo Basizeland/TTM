@@ -12,6 +12,7 @@ services:
       NODE_ENV: production
       TTM_ADMIN_USERNAME: ${TTM_ADMIN_USERNAME:-}
       TTM_ADMIN_PASSWORD: ${TTM_ADMIN_PASSWORD:-}
+      TTM_SECURE_COOKIES: ${TTM_SECURE_COOKIES:-}
 
 volumes:
   ttm-data:

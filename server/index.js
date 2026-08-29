@@ -13,11 +13,19 @@ const bootstrapAdmin = adminUsername && adminPassword
   ? { username: adminUsername, password: adminPassword }
   : undefined;
 
+// Session cookies are marked Secure in production by default, which browsers
+// only accept over HTTPS. Set TTM_SECURE_COOKIES=false when the tracker is
+// served over plain HTTP on a trusted LAN (e.g. an Unraid box without a
+// TLS-terminating reverse proxy); otherwise sign-in cannot keep a session.
+const secureCookies = process.env.TTM_SECURE_COOKIES
+  ? process.env.TTM_SECURE_COOKIES !== 'false'
+  : process.env.NODE_ENV === 'production';
+
 const instance = createApp({
   databasePath: path.join(DATA_DIR, 'ttm.sqlite'),
   legacyDataPath: path.join(DATA_DIR, 'ttm-data.json'),
   bootstrapAdmin,
-  secureCookies: process.env.NODE_ENV === 'production',
+  secureCookies,
 });
 
 const userCount = instance.db.prepare('SELECT COUNT(*) AS count FROM users').get().count;

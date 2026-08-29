@@ -63,6 +63,15 @@ http://127.0.0.1:8085
 
 Use a TLS-terminating reverse proxy for remote access. To publish on another trusted interface, set `TTM_BIND_ADDRESS` deliberately. Do not expose the service directly to the public internet over plain HTTP.
 
+Session cookies are HTTPS-only by default, so signing in over plain `http://` fails silently (the browser drops the cookie). When the tracker is served over plain HTTP on a trusted LAN — for example an Unraid box without a TLS-terminating reverse proxy — set both of these in `.env`:
+
+```env
+TTM_BIND_ADDRESS=0.0.0.0
+TTM_SECURE_COOKIES=false
+```
+
+Leave `TTM_SECURE_COOKIES` unset whenever HTTPS is in front of the tracker.
+
 ### 3. Sign in and create staff accounts
 
 Sign in with the bootstrap administrator account, open **Staff**, and create individual accounts with the minimum necessary role.
@@ -185,7 +194,7 @@ Transfers must be completed in sequence. Phase 2 should add versioned, expert-ap
 
 - Passwords are hashed with salted `scrypt`.
 - Session tokens are random, stored as SHA-256 hashes, and sent in `HttpOnly`, `SameSite=Strict` cookies.
-- Production cookies require HTTPS.
+- Production cookies require HTTPS unless `TTM_SECURE_COOKIES=false` is set deliberately for trusted-LAN plain-HTTP deployments.
 - CORS is not enabled; state-changing cross-origin requests are rejected.
 - Login attempts are rate limited.
 - Helmet and nginx security headers are enabled.
