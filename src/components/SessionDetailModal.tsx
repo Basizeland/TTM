@@ -11,6 +11,7 @@ import {
   getTimeUntilTransfer,
   generateId,
   getAvailableFish,
+  toLocalDateTimeInput,
 } from '../utils/ttm';
 
 interface SessionDetailModalProps {
@@ -27,6 +28,8 @@ export function SessionDetailModal({ session, onClose }: SessionDetailModalProps
   const [deathQuantity, setDeathQuantity] = useState(1);
   const [deathNotes, setDeathNotes] = useState('');
   const [transferToComplete, setTransferToComplete] = useState<string | null>(null);
+  const [showReschedule, setShowReschedule] = useState(false);
+  const [rescheduleStart, setRescheduleStart] = useState('');
   const now = useNow();
   const canEdit = user?.role !== 'viewer';
   const pendingTransferToComplete = transferToComplete &&
@@ -39,6 +42,17 @@ export function SessionDetailModal({ session, onClose }: SessionDetailModalProps
     .filter((fish) => !session.fishIds.includes(fish.id));
   const sessionMortality = state.mortalityLog.filter((log) => log.sessionId === session.id);
   const isCompleted = session.status === 'completed';
+  // The schedule can move until the first transfer is completed
+  const canReschedule = canEdit && session.status === 'active' &&
+    session.transfers.every((transfer) => transfer.status !== 'completed');
+
+  const handleReschedule = () => {
+    const startDate = new Date(rescheduleStart);
+    if (Number.isNaN(startDate.getTime())) return;
+    dispatch({ type: 'RESCHEDULE_SESSION', payload: { sessionId: session.id, startDate } });
+    toast('Session start time updated — transfers rescheduled');
+    setShowReschedule(false);
+  };
 
   const handleDeleteSession = () => {
     if (confirm('Are you sure you want to delete this session?')) {
@@ -113,7 +127,24 @@ export function SessionDetailModal({ session, onClose }: SessionDetailModalProps
           <div className="flex justify-between items-start gap-3">
             <div className="min-w-0">
               <h2 id="session-detail-title" className="font-display text-xl font-bold truncate">{session.name}</h2>
-              <p className="text-sm opacity-75">Started {formatDateTime(session.startDate)}</p>
+              <p className="text-sm opacity-75 flex items-center gap-1.5">
+                Started {formatDateTime(session.startDate)}
+                {canReschedule && (
+                  <button
+                    onClick={() => {
+                      setRescheduleStart(toLocalDateTimeInput(new Date(session.startDate)));
+                      setShowReschedule(true);
+                    }}
+                    className="p-1 rounded-lg text-lagoon-200/80 hover:text-white hover:bg-white/10 cursor-pointer"
+                    title="Adjust start time"
+                    aria-label="Adjust session start time"
+                  >
+                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                    </svg>
+                  </button>
+                )}
+              </p>
             </div>
             <button
               onClick={onClose}
@@ -555,6 +586,45 @@ export function SessionDetailModal({ session, onClose }: SessionDetailModalProps
               toast('Transfer recorded');
             }}
           />
+        </div>
+      )}
+
+      {/* Reschedule Modal */}
+      {showReschedule && (
+        <div
+          className="modal-backdrop z-60"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="reschedule-title"
+          onClick={(e) => { e.stopPropagation(); setShowReschedule(false); }}
+        >
+          <div className="modal-panel max-w-md" onClick={(e) => e.stopPropagation()}>
+            <div className="px-5 py-4 bg-abyss-900 text-white bg-[radial-gradient(400px_80px_at_15%_-20px,rgb(44_188_192/0.35),transparent_70%)]">
+              <h3 id="reschedule-title" className="font-display text-lg font-bold">Adjust Start Time</h3>
+              <p className="text-sm text-lagoon-100/70">All transfers are rescheduled from the new start.</p>
+            </div>
+            <div className="p-5 space-y-4">
+              <div>
+                <label htmlFor="reschedule-start" className="label">Actual start date &amp; time</label>
+                <input
+                  id="reschedule-start"
+                  type="datetime-local"
+                  value={rescheduleStart}
+                  onChange={(e) => setRescheduleStart(e.target.value)}
+                  className="input"
+                  autoFocus
+                />
+              </div>
+              <p className="text-xs text-abyss-900/50">
+                Each transfer moves to the new start plus {session.transferIntervalHours} hours per step.
+                Rescheduling is only possible before the first transfer is completed.
+              </p>
+            </div>
+            <div className="px-5 py-4 bg-white/60 border-t border-abyss-900/8 flex justify-end gap-2">
+              <button onClick={() => setShowReschedule(false)} className="btn-ghost">Cancel</button>
+              <button onClick={handleReschedule} className="btn-primary">Update Schedule</button>
+            </div>
+          </div>
         </div>
       )}
 

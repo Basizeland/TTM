@@ -140,6 +140,10 @@ export const actionSchema = z.discriminatedUnion('type', [
     fish: z.array(fishSchema).min(1).max(500),
   }).strict()),
   entityAction('ADD_SESSION', sessionSchema),
+  entityAction('RESCHEDULE_SESSION', z.object({
+    sessionId: id,
+    startDate: dateValue,
+  }).strict()),
   entityAction('DELETE_SESSION', id),
   entityAction('ASSIGN_FISH_TO_TUB', z.object({
     sessionId: id,
@@ -380,6 +384,23 @@ export function applyAction(state, action, actor) {
       }
       next.sessions = addUnique(next.sessions, action.payload, 'Session');
       break;
+    case 'RESCHEDULE_SESSION': {
+      // Sessions are often set up ahead of time; the real start can differ.
+      // Rescheduling recomputes every transfer, so it is only allowed while
+      // none have been completed yet.
+      const session = requireEntity(next.sessions, action.payload.sessionId, 'Session');
+      if (session.status !== 'active') throw new DomainError('Only active sessions can be rescheduled', 409);
+      if (session.transfers.some((transfer) => transfer.status === 'completed')) {
+        throw new DomainError('Sessions with completed transfers cannot be rescheduled', 409);
+      }
+      const startMs = new Date(action.payload.startDate).getTime();
+      if (!Number.isFinite(startMs)) throw new DomainError('Invalid start date');
+      session.startDate = action.payload.startDate;
+      session.transfers.forEach((transfer, index) => {
+        transfer.scheduledDate = new Date(startMs + session.transferIntervalHours * (index + 1) * 3_600_000).toISOString();
+      });
+      break;
+    }
     case 'ASSIGN_FISH_TO_TUB': {
       const session = requireEntity(next.sessions, action.payload.sessionId, 'Session');
       if (!session.fishIds.includes(action.payload.fishId)) throw new DomainError('Fish is not in the session', 409);

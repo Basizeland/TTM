@@ -181,6 +181,7 @@ function auditTarget(action) {
     case 'ASSIGN_FISH_TO_TUB':
     case 'ADD_FISH_TO_SESSION':
     case 'REMOVE_FISH_FROM_SESSION':
+    case 'RESCHEDULE_SESSION':
       return { entityType: 'session', entityId: action.payload.sessionId };
     case 'RECORD_MORTALITY':
       return { entityType: 'mortality', entityId: action.payload.id };

@@ -395,3 +395,23 @@ test('holding fish can be picked up later or re-enter quarantine', () => {
   }), { id: 'tech-1', role: 'technician' });
   assert.equal(reentered.fish[0].holdingSince, undefined);
 });
+
+test('a session can be rescheduled until its first transfer completes', () => {
+  const action = actionSchema.parse({
+    type: 'RESCHEDULE_SESSION',
+    payload: { sessionId: 'session-1', startDate: '2026-08-22T06:00:00.000Z' },
+  });
+
+  const next = applyAction(state, action, { id: 'tech-1', role: 'technician' });
+  assert.equal(next.sessions[0].startDate, '2026-08-22T06:00:00.000Z');
+  assert.equal(next.sessions[0].transfers[0].scheduledDate, '2026-08-25T06:00:00.000Z');
+  assert.equal(next.sessions[0].transfers[1].scheduledDate, '2026-08-28T06:00:00.000Z');
+  validateStateIntegrity(next);
+  assert.equal(roleCanRunAction('technician', 'RESCHEDULE_SESSION'), true);
+
+  const started = completedFirstTransferState();
+  assert.throws(
+    () => applyAction(started, action, { id: 'tech-1', role: 'technician' }),
+    /completed transfers cannot be rescheduled/
+  );
+});

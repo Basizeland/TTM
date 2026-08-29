@@ -19,6 +19,7 @@ export type Action =
   | { type: 'TOGGLE_FISH_PAID'; payload: string }
   | { type: 'IMPORT_FISH'; payload: { owners: Owner[]; fish: Fish[] } }
   | { type: 'ADD_SESSION'; payload: TTMSession }
+  | { type: 'RESCHEDULE_SESSION'; payload: { sessionId: string; startDate: Date } }
   | { type: 'DELETE_SESSION'; payload: string }
   | { type: 'ASSIGN_FISH_TO_TUB'; payload: { sessionId: string; fishId: string; tubId: string | null } }
   | { type: 'COMPLETE_TRANSFER'; payload: {
