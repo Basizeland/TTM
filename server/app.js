@@ -1,3 +1,7 @@
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { randomUUID } from 'node:crypto';
 import express from 'express';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
@@ -37,6 +41,9 @@ export function createApp(options = {}) {
   const db = openDatabase(options.databasePath || ':memory:');
   importLegacyData(db, options.legacyDataPath);
   ensureBootstrapAdmin(db, options.bootstrapAdmin);
+
+  const photosDir = options.photosDir || mkdtempSync(path.join(tmpdir(), 'ttm-photos-'));
+  mkdirSync(photosDir, { recursive: true });
 
   const app = express();
   app.disable('x-powered-by');
@@ -108,6 +115,44 @@ export function createApp(options = {}) {
 
   app.get('/api/data', (_req, res) => {
     res.json({ state: readState(db), revision: getRevision(db) });
+  });
+
+  // ---- Fish photos ----
+  // Files are stored on disk under DATA_DIR/photos; the application state only
+  // holds references (added/removed through the ADD/REMOVE_FISH_PHOTO commands).
+  const PHOTO_TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+  const PHOTO_ID_PATTERN = /^[0-9a-f-]{36}\.(jpg|png|webp)$/;
+
+  app.post('/api/photos', express.raw({ type: Object.keys(PHOTO_TYPES), limit: '8mb' }), (req, res) => {
+    if (req.user.role === 'viewer') return res.status(403).json({ error: 'Read-only account' });
+    const ext = PHOTO_TYPES[(req.get('content-type') || '').split(';')[0]];
+    if (!ext || !Buffer.isBuffer(req.body) || req.body.length === 0) {
+      return res.status(400).json({ error: 'Send a JPEG, PNG or WebP image as the request body' });
+    }
+    const photoId = `${randomUUID()}.${ext}`;
+    writeFileSync(path.join(photosDir, photoId), req.body);
+    return res.status(201).json({ photoId });
+  });
+
+  app.get('/api/photos/:photoId', (req, res) => {
+    if (!PHOTO_ID_PATTERN.test(req.params.photoId)) return res.status(400).json({ error: 'Invalid photo id' });
+    res.sendFile(req.params.photoId, { root: photosDir, maxAge: '365d', immutable: true }, (error) => {
+      if (error && !res.headersSent) res.status(404).json({ error: 'Photo not found' });
+    });
+  });
+
+  app.delete('/api/photos/:photoId', (req, res) => {
+    if (req.user.role === 'viewer') return res.status(403).json({ error: 'Read-only account' });
+    if (!PHOTO_ID_PATTERN.test(req.params.photoId)) return res.status(400).json({ error: 'Invalid photo id' });
+    const stillReferenced = readState(db).fish.some((fish) =>
+      (fish.photos || []).some((photo) => photo.id === req.params.photoId));
+    if (stillReferenced) {
+      return res.status(409).json({ error: 'Photo is still attached to a fish; detach it first' });
+    }
+    const filePath = path.join(photosDir, req.params.photoId);
+    if (!existsSync(filePath)) return res.status(404).json({ error: 'Photo not found' });
+    rmSync(filePath, { force: true });
+    return res.status(204).end();
   });
 
   app.get('/api/activity', (req, res) => {

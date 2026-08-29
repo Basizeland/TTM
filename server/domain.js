@@ -8,6 +8,9 @@ const ownerSchema = z.object({
   id,
   name: z.string().trim().min(1).max(200),
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+  phone: z.string().trim().max(50).optional(),
+  email: z.string().trim().max(200).optional(),
+  notes: optionalText,
 }).strict();
 
 const pricingSchema = z.object({
@@ -15,6 +18,22 @@ const pricingSchema = z.object({
   costPrice: z.number().nonnegative().optional(),
   waterLabourCost: z.number().nonnegative(),
   markupPercent: z.number().nonnegative(),
+}).strict();
+
+// Photo files live on disk under DATA_DIR/photos; state stores references.
+const photoId = z.string().regex(/^[0-9a-fA-F-]{36}\.(jpg|png|webp)$/);
+
+const fishPhotoSchema = z.object({
+  id: photoId,
+  addedDate: dateValue,
+}).strict();
+
+const observationSchema = z.object({
+  id,
+  date: dateValue,
+  text: z.string().trim().min(1).max(2000),
+  byUserId: id.optional(),
+  byUsername: z.string().trim().max(100).optional(),
 }).strict();
 
 const fishSchema = z.object({
@@ -32,6 +51,7 @@ const fishSchema = z.object({
   soldPrice: z.number().nonnegative().optional(),
   pickedUpDate: dateValue.optional(),
   holdingSince: dateValue.optional(),  // set when quarantine ends in the post-QT holding tank
+  photos: z.array(fishPhotoSchema).max(12).optional(),
 }).strict();
 
 const transferOutcomeSchema = z.object({
@@ -92,6 +112,7 @@ const sessionSchema = z.object({
   fishIds: z.array(id),
   status: z.enum(['active', 'completed', 'cancelled']),
   notes: optionalText,
+  observations: z.array(observationSchema).max(500).optional(),
 }).strict();
 
 const mortalitySchema = z.object({
@@ -144,6 +165,19 @@ export const actionSchema = z.discriminatedUnion('type', [
     sessionId: id,
     startDate: dateValue,
   }).strict()),
+  entityAction('CANCEL_SESSION', id),
+  entityAction('ADD_SESSION_NOTE', z.object({
+    sessionId: id,
+    note: observationSchema.omit({ byUserId: true, byUsername: true }),
+  }).strict()),
+  entityAction('ADD_FISH_PHOTO', z.object({
+    fishId: id,
+    photo: fishPhotoSchema,
+  }).strict()),
+  entityAction('REMOVE_FISH_PHOTO', z.object({
+    fishId: id,
+    photoId,
+  }).strict()),
   entityAction('DELETE_SESSION', id),
   entityAction('ASSIGN_FISH_TO_TUB', z.object({
     sessionId: id,
@@ -182,7 +216,7 @@ export const actionSchema = z.discriminatedUnion('type', [
 const managerOnly = new Set([
   'ADD_OWNER', 'UPDATE_OWNER', 'DELETE_OWNER',
   'UPDATE_SESSION',
-  'DELETE_FISH', 'DELETE_SESSION', 'DELETE_MORTALITY_LOG',
+  'DELETE_FISH', 'DELETE_SESSION', 'CANCEL_SESSION', 'DELETE_MORTALITY_LOG',
   'ADD_FISH_SPECIES', 'UPDATE_FISH_SPECIES', 'DELETE_FISH_SPECIES',
   'IMPORT_FISH', // bulk import may create owners
 ]);
@@ -296,6 +330,7 @@ export function applyAction(state, action, actor) {
         soldPrice: existing.soldPrice,
         pickedUpDate: existing.pickedUpDate,
         holdingSince: existing.holdingSince,
+        photos: existing.photos,
       }, 'Fish');
       break;
     }
@@ -367,6 +402,9 @@ export function applyAction(state, action, actor) {
       next.fish = next.fish.filter((fish) => fish.id !== action.payload);
       break;
     case 'ADD_SESSION':
+      if (action.payload.observations?.length) {
+        throw new DomainError('New sessions must begin without observations');
+      }
       if (action.payload.status !== 'active' || action.payload.transfers.some((transfer) =>
         transfer.status !== 'pending' ||
         transfer.completedDate || transfer.actualStartDate || transfer.completedByUserId ||
@@ -399,6 +437,43 @@ export function applyAction(state, action, actor) {
       session.transfers.forEach((transfer, index) => {
         transfer.scheduledDate = new Date(startMs + session.transferIntervalHours * (index + 1) * 3_600_000).toISOString();
       });
+      break;
+    }
+    case 'CANCEL_SESSION': {
+      const session = requireEntity(next.sessions, action.payload, 'Session');
+      if (session.status !== 'active') throw new DomainError('Only active sessions can be cancelled', 409);
+      // The record is preserved; fish become available again because only
+      // active sessions block enrollment.
+      session.status = 'cancelled';
+      break;
+    }
+    case 'ADD_SESSION_NOTE': {
+      const session = requireEntity(next.sessions, action.payload.sessionId, 'Session');
+      const observations = session.observations ?? [];
+      if (observations.some((entry) => entry.id === action.payload.note.id)) {
+        throw new DomainError('Observation already exists', 409);
+      }
+      session.observations = [...observations, {
+        ...action.payload.note,
+        byUserId: actor.id,
+        ...(actor.username ? { byUsername: actor.username } : {}),
+      }];
+      break;
+    }
+    case 'ADD_FISH_PHOTO': {
+      const fish = requireEntity(next.fish, action.payload.fishId, 'Fish');
+      const photos = fish.photos ?? [];
+      if (photos.length >= 12) throw new DomainError('A fish can hold at most 12 photos', 409);
+      if (photos.some((photo) => photo.id === action.payload.photo.id)) {
+        throw new DomainError('Photo already attached', 409);
+      }
+      fish.photos = [...photos, action.payload.photo];
+      break;
+    }
+    case 'REMOVE_FISH_PHOTO': {
+      const fish = requireEntity(next.fish, action.payload.fishId, 'Fish');
+      fish.photos = (fish.photos ?? []).filter((photo) => photo.id !== action.payload.photoId);
+      if (fish.photos.length === 0) delete fish.photos;
       break;
     }
     case 'ASSIGN_FISH_TO_TUB': {

@@ -1,7 +1,7 @@
 /* Context modules intentionally export both provider and consumer hook. */
 /* eslint-disable react-refresh/only-export-components */
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import type { Owner, Fish, TTMSession, AppState, MortalityLog, FishSpecies, TransferChecklist, TransferMovement, TransferOutcome } from '../types';
+import type { Owner, Fish, TTMSession, AppState, MortalityLog, FishSpecies, TransferChecklist, TransferMovement, TransferOutcome, FishPhoto } from '../types';
 import { apiClient, AuthenticationError, RevisionConflictError, type AuthUser } from '../api/client';
 
 export type Action =
@@ -20,6 +20,10 @@ export type Action =
   | { type: 'IMPORT_FISH'; payload: { owners: Owner[]; fish: Fish[] } }
   | { type: 'ADD_SESSION'; payload: TTMSession }
   | { type: 'RESCHEDULE_SESSION'; payload: { sessionId: string; startDate: Date } }
+  | { type: 'CANCEL_SESSION'; payload: string }
+  | { type: 'ADD_SESSION_NOTE'; payload: { sessionId: string; note: { id: string; date: Date; text: string } } }
+  | { type: 'ADD_FISH_PHOTO'; payload: { fishId: string; photo: FishPhoto } }
+  | { type: 'REMOVE_FISH_PHOTO'; payload: { fishId: string; photoId: string } }
   | { type: 'DELETE_SESSION'; payload: string }
   | { type: 'ASSIGN_FISH_TO_TUB'; payload: { sessionId: string; fishId: string; tubId: string | null } }
   | { type: 'COMPLETE_TRANSFER'; payload: {
@@ -73,6 +77,10 @@ function parseData(data: AppState): AppState {
     sessions: (data.sessions || []).map((session: TTMSession) => ({
       ...session,
       startDate: new Date(session.startDate),
+      observations: session.observations?.map((observation) => ({
+        ...observation,
+        date: new Date(observation.date),
+      })),
       transfers: session.transfers.map((transfer) => ({
         ...transfer,
         scheduledDate: new Date(transfer.scheduledDate),
@@ -93,6 +101,7 @@ function parseData(data: AppState): AppState {
       soldDate: fish.soldDate ? new Date(fish.soldDate) : undefined,
       pickedUpDate: fish.pickedUpDate ? new Date(fish.pickedUpDate) : undefined,
       holdingSince: fish.holdingSince ? new Date(fish.holdingSince) : undefined,
+      photos: fish.photos?.map((photo) => ({ ...photo, addedDate: new Date(photo.addedDate) })),
     })),
     fishSpecies: data.fishSpecies || [],
   };

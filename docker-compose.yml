@@ -1,5 +1,8 @@
 services:
   ttm-tracker:
+    # Prebuilt image from GitHub Actions; `docker compose pull` updates it.
+    # `docker compose up -d --build` still builds locally from this checkout.
+    image: ghcr.io/basizeland/ttm:claude-ttm-tracker-upgrade-ncgobz
     build: .
     container_name: ttm-quarantine-tracker
     restart: unless-stopped
@@ -13,6 +16,11 @@ services:
       TTM_ADMIN_USERNAME: ${TTM_ADMIN_USERNAME:-}
       TTM_ADMIN_PASSWORD: ${TTM_ADMIN_PASSWORD:-}
       TTM_SECURE_COOKIES: ${TTM_SECURE_COOKIES:-}
+      TZ: ${TZ:-}
+      TTM_TELEGRAM_BOT_TOKEN: ${TTM_TELEGRAM_BOT_TOKEN:-}
+      TTM_TELEGRAM_CHAT_ID: ${TTM_TELEGRAM_CHAT_ID:-}
+      TTM_REMINDER_LEAD_HOURS: ${TTM_REMINDER_LEAD_HOURS:-}
+      TTM_DIGEST_HOUR: ${TTM_DIGEST_HOUR:-}
 
 volumes:
   ttm-data:

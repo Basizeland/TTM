@@ -76,6 +76,59 @@ Leave `TTM_SECURE_COOKIES` unset whenever HTTPS is in front of the tracker.
 
 Sign in with the bootstrap administrator account, open **Staff**, and create individual accounts with the minimum necessary role.
 
+## Telegram reminders and morning digest
+
+The server can push transfer reminders to Telegram: a heads-up before each
+transfer is due (default 3 hours), an alert the moment one becomes overdue,
+and a morning digest of the day's transfers, overdue work, and holding-tank
+count. Reminders are recorded in the database, so restarts never re-send.
+
+Setup:
+
+1. Message [@BotFather](https://t.me/BotFather) on Telegram, send `/newbot`,
+   and copy the bot token.
+2. Send your new bot any message, then open
+   `https://api.telegram.org/bot<TOKEN>/getUpdates` in a browser and copy the
+   `chat.id` value. (For a group, add the bot to the group first.)
+3. Add to `.env` and restart the container:
+
+```env
+TZ=Australia/Sydney
+TTM_TELEGRAM_BOT_TOKEN=123456:ABC-your-token
+TTM_TELEGRAM_CHAT_ID=123456789
+TTM_REMINDER_LEAD_HOURS=3
+TTM_DIGEST_HOUR=8
+```
+
+`TZ` controls the times shown in messages and when the digest fires. Leave
+the token unset to disable notifications entirely.
+
+## Prebuilt Docker image
+
+Every push builds an image via GitHub Actions and publishes it to
+`ghcr.io/basizeland/ttm`. Once the GitHub package is set to public (repo →
+Packages → ttm → Package settings → Change visibility), updating on the
+server no longer compiles anything:
+
+```bash
+git pull            # keeps docker-compose.yml and .env.example current
+docker compose pull
+docker compose up -d
+```
+
+`docker compose up -d --build` still builds locally from the checkout when
+needed. If the package stays private, run `docker login ghcr.io` on the
+server with a GitHub token that has `read:packages` first.
+
+## Install as an app (PWA)
+
+The tracker ships a web app manifest, so it can be pinned as an app:
+
+- **iPhone/iPad:** open the tracker in Safari → Share → *Add to Home Screen*.
+- **Android/desktop Chrome:** the *Install app* option appears when the
+  tracker is served over HTTPS (a TLS reverse proxy); over plain LAN HTTP,
+  *Add to home screen* still creates a shortcut with the tracker's icon.
+
 ## Local development
 
 Requirements:
@@ -127,6 +180,7 @@ The server stores data beneath `DATA_DIR`:
 ttm.sqlite                 primary SQLite database
 ttm.sqlite-wal             transient WAL file while running
 ttm.sqlite-shm             transient shared-memory file while running
+photos/                    fish photo files referenced from the database
 backups/ttm-*.sqlite       online backup snapshots
 backups/pre-migration-*.sqlite  automatic snapshot before a schema upgrade
 ttm-data.json.migrated-backup  retained legacy JSON after migration

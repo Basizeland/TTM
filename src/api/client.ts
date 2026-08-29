@@ -95,6 +95,23 @@ export class ApiClient {
     return this.request<DataSnapshot>('/data');
   }
 
+  photoUrl(photoId: string): string {
+    return `${this.baseUrl}/photos/${photoId}`;
+  }
+
+  async uploadPhoto(blob: Blob, contentType: string): Promise<string> {
+    const result = await this.request<{ photoId: string }>('/photos', {
+      method: 'POST',
+      body: blob,
+      headers: { 'Content-Type': contentType },
+    });
+    return result.photoId;
+  }
+
+  async deletePhoto(photoId: string): Promise<void> {
+    await this.request(`/photos/${photoId}`, { method: 'DELETE' });
+  }
+
   async listActivity(limit = 200): Promise<ActivityEntry[]> {
     const result = await this.request<{ entries: ActivityEntry[] }>(`/activity?limit=${limit}`);
     return result.entries;

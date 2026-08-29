@@ -2,6 +2,9 @@ export interface Owner {
   id: string;
   name: string;
   color: string;
+  phone?: string;
+  email?: string;
+  notes?: string;
 }
 
 export type FishStatus = 'alive' | 'deceased' | 'sold' | 'pickedUp';
@@ -42,6 +45,20 @@ export interface Fish {
   soldPrice?: number;         // Actual sale price per fish
   pickedUpDate?: Date;        // When the customer collected the fish
   holdingSince?: Date;        // Set when quarantine ended in the post-QT holding tank
+  photos?: FishPhoto[];       // References to photo files served from /api/photos
+}
+
+export interface FishPhoto {
+  id: string;
+  addedDate: Date;
+}
+
+export interface SessionObservation {
+  id: string;
+  date: Date;
+  text: string;
+  byUserId?: string;
+  byUsername?: string;
 }
 
 // Calculate QT'd retail price: (retailPrice + waterLabourCost) * (1 + markupPercent/100)
@@ -119,6 +136,7 @@ export interface TTMSession {
   fishIds: string[];
   status: 'active' | 'completed' | 'cancelled';
   notes?: string;
+  observations?: SessionObservation[];
 }
 
 export interface AppState {

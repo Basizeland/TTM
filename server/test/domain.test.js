@@ -415,3 +415,77 @@ test('a session can be rescheduled until its first transfer completes', () => {
     /completed transfers cannot be rescheduled/
   );
 });
+
+test('cancelling a session preserves the record and frees its fish', () => {
+  const action = actionSchema.parse({ type: 'CANCEL_SESSION', payload: 'session-1' });
+  assert.equal(roleCanRunAction('technician', 'CANCEL_SESSION'), false);
+  assert.equal(roleCanRunAction('manager', 'CANCEL_SESSION'), true);
+
+  const next = applyAction(state, action, { id: 'mgr-1', role: 'manager' });
+  assert.equal(next.sessions[0].status, 'cancelled');
+  validateStateIntegrity(next);
+
+  // The fish can enter a new session because only active sessions block enrollment
+  const reused = applyAction(next, actionSchema.parse({
+    type: 'ADD_SESSION',
+    payload: {
+      id: 'session-2', name: 'Retry', startDate: '2026-09-01T00:00:00.000Z',
+      transferIntervalHours: 72, totalTransfers: 2, status: 'active', fishIds: ['fish-1'],
+      tubs: [
+        { id: 'tub-c', name: 'Tub 1', fishIds: [] },
+        { id: 'tub-d', name: 'Tub 2', fishIds: [] },
+      ],
+      transfers: [
+        { id: 'transfer-3', scheduledDate: '2026-09-04T00:00:00.000Z', status: 'pending', hydrogenPeroxideBath: true },
+        { id: 'transfer-4', scheduledDate: '2026-09-07T00:00:00.000Z', status: 'pending', hydrogenPeroxideBath: false },
+      ],
+    },
+  }), { id: 'mgr-1', role: 'manager' });
+  assert.equal(reused.sessions.length, 2);
+
+  // A cancelled session cannot be cancelled again or complete transfers
+  assert.throws(() => applyAction(next, action, { id: 'mgr-1', role: 'manager' }), /Only active sessions/);
+});
+
+test('observation notes are appended with the acting staff member', () => {
+  const action = actionSchema.parse({
+    type: 'ADD_SESSION_NOTE',
+    payload: {
+      sessionId: 'session-1',
+      note: { id: 'note-1', date: '2026-08-21T09:00:00.000Z', text: 'All fish eating well' },
+    },
+  });
+  const next = applyAction(state, action, { id: 'tech-1', role: 'technician', username: 'quentin' });
+  assert.deepEqual(next.sessions[0].observations, [{
+    id: 'note-1', date: '2026-08-21T09:00:00.000Z', text: 'All fish eating well',
+    byUserId: 'tech-1', byUsername: 'quentin',
+  }]);
+  validateStateIntegrity(next);
+  assert.throws(() => applyAction(next, action, { id: 'tech-1', role: 'technician' }), /already exists/);
+});
+
+test('fish photos attach and detach by reference', () => {
+  const photo = { id: '01234567-89ab-4cde-8f01-23456789abcd.jpg', addedDate: '2026-08-21T09:00:00.000Z' };
+  const added = applyAction(state, actionSchema.parse({
+    type: 'ADD_FISH_PHOTO',
+    payload: { fishId: 'fish-1', photo },
+  }), { id: 'tech-1', role: 'technician' });
+  assert.deepEqual(added.fish[0].photos, [photo]);
+  validateStateIntegrity(added);
+
+  // Editing the fish keeps its photos
+  const edited = applyAction(added, actionSchema.parse({
+    type: 'UPDATE_FISH',
+    payload: {
+      id: 'fish-1', species: 'Yellow Tang', quantity: 1, ownerId: 'owner-1',
+      status: 'alive', isPaid: true,
+    },
+  }), { id: 'mgr-1', role: 'manager' });
+  assert.deepEqual(edited.fish[0].photos, [photo]);
+
+  const removed = applyAction(added, actionSchema.parse({
+    type: 'REMOVE_FISH_PHOTO',
+    payload: { fishId: 'fish-1', photoId: photo.id },
+  }), { id: 'tech-1', role: 'technician' });
+  assert.equal(removed.fish[0].photos, undefined);
+});

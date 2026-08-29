@@ -314,3 +314,57 @@ test('activity feed returns audited commands with the acting username', async ()
     close();
   }
 });
+
+test('fish photos upload, serve, refuse deletion while attached, then delete', async () => {
+  const { app, close } = buildTestApp();
+  const agent = request.agent(app);
+  try {
+    await agent.post('/api/auth/login').send({ username: 'admin', password: 'correct horse battery staple' });
+    await agent.post('/api/commands').send({
+      expectedRevision: 0,
+      action: { type: 'ADD_OWNER', payload: { id: 'owner', name: 'Brett', color: '#123456' } },
+    });
+    await agent.post('/api/commands').send({
+      expectedRevision: 1,
+      action: {
+        type: 'ADD_FISH',
+        payload: { id: 'fish', species: 'Yellow Tang', quantity: 1, ownerId: 'owner', status: 'alive', isPaid: false },
+      },
+    });
+
+    const bytes = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]);
+    const uploaded = await agent.post('/api/photos').set('Content-Type', 'image/jpeg').send(bytes);
+    assert.equal(uploaded.status, 201);
+    const photoId = uploaded.body.photoId;
+    assert.match(photoId, /\.jpg$/);
+
+    const attach = await agent.post('/api/commands').send({
+      expectedRevision: 2,
+      action: {
+        type: 'ADD_FISH_PHOTO',
+        payload: { fishId: 'fish', photo: { id: photoId, addedDate: '2026-08-29T00:00:00.000Z' } },
+      },
+    });
+    assert.equal(attach.status, 200);
+    assert.deepEqual(attach.body.state.fish[0].photos.map((photo) => photo.id), [photoId]);
+
+    const served = await agent.get(`/api/photos/${photoId}`);
+    assert.equal(served.status, 200);
+    assert.deepEqual(served.body, bytes);
+
+    // Deletion refuses while a fish still references the photo
+    assert.equal((await agent.delete(`/api/photos/${photoId}`)).status, 409);
+
+    await agent.post('/api/commands').send({
+      expectedRevision: 3,
+      action: { type: 'REMOVE_FISH_PHOTO', payload: { fishId: 'fish', photoId } },
+    });
+    assert.equal((await agent.delete(`/api/photos/${photoId}`)).status, 204);
+    assert.equal((await agent.get(`/api/photos/${photoId}`)).status, 404);
+
+    // Traversal-shaped ids are rejected
+    assert.equal((await agent.get('/api/photos/..%2Fttm.sqlite')).status, 400);
+  } finally {
+    close();
+  }
+});

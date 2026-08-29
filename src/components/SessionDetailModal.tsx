@@ -22,7 +22,8 @@ interface SessionDetailModalProps {
 export function SessionDetailModal({ session, onClose }: SessionDetailModalProps) {
   const { state, dispatch, user } = useApp();
   const { toast } = useToast();
-  const [activeTab, setActiveTab] = useState<'timeline' | 'tubs' | 'fish' | 'mortality'>('timeline');
+  const [activeTab, setActiveTab] = useState<'timeline' | 'tubs' | 'fish' | 'notes' | 'mortality'>('timeline');
+  const [noteText, setNoteText] = useState('');
   const [showAddFish, setShowAddFish] = useState(false);
   const [deathModal, setDeathModal] = useState<{ fishId: string; quantity: number } | null>(null);
   const [deathQuantity, setDeathQuantity] = useState(1);
@@ -32,6 +33,7 @@ export function SessionDetailModal({ session, onClose }: SessionDetailModalProps
   const [rescheduleStart, setRescheduleStart] = useState('');
   const now = useNow();
   const canEdit = user?.role !== 'viewer';
+  const isManager = user?.role === 'manager' || user?.role === 'admin';
   const pendingTransferToComplete = transferToComplete &&
     session.transfers.find((transfer) => transfer.id === transferToComplete)?.status !== 'completed'
     ? transferToComplete
@@ -45,6 +47,24 @@ export function SessionDetailModal({ session, onClose }: SessionDetailModalProps
   // The schedule can move until the first transfer is completed
   const canReschedule = canEdit && session.status === 'active' &&
     session.transfers.every((transfer) => transfer.status !== 'completed');
+
+  const handleAddNote = () => {
+    const text = noteText.trim();
+    if (!text) return;
+    dispatch({
+      type: 'ADD_SESSION_NOTE',
+      payload: { sessionId: session.id, note: { id: generateId(), date: new Date(), text } },
+    });
+    setNoteText('');
+    toast('Observation noted');
+  };
+
+  const handleCancelSession = () => {
+    if (confirm(`Cancel "${session.name}"? The record is kept and its fish become available again.`)) {
+      dispatch({ type: 'CANCEL_SESSION', payload: session.id });
+      toast(`Session ${session.name} cancelled`, 'info');
+    }
+  };
 
   const handleReschedule = () => {
     const startDate = new Date(rescheduleStart);
@@ -160,7 +180,7 @@ export function SessionDetailModal({ session, onClose }: SessionDetailModalProps
 
         {/* Tabs */}
         <div className="border-b border-abyss-900/10 flex bg-white shrink-0 overflow-x-auto" role="tablist" aria-label="Session detail sections">
-          {(['timeline', 'tubs', 'fish', 'mortality'] as const).map((tab) => (
+          {(['timeline', 'tubs', 'fish', 'notes', 'mortality'] as const).map((tab) => (
             <button
               key={tab}
               role="tab"
@@ -172,7 +192,11 @@ export function SessionDetailModal({ session, onClose }: SessionDetailModalProps
                   : 'text-abyss-900/50 hover:text-abyss-800'
               }`}
             >
-              {tab === 'mortality' ? `Losses (${sessionMortality.length})` : tab}
+              {tab === 'mortality'
+                ? `Losses (${sessionMortality.length})`
+                : tab === 'notes'
+                ? `Notes (${session.observations?.length ?? 0})`
+                : tab}
             </button>
           ))}
         </div>
@@ -268,7 +292,7 @@ export function SessionDetailModal({ session, onClose }: SessionDetailModalProps
                         )}
                       </div>
                     </div>
-                    {canEdit && status !== 'completed' &&
+                    {canEdit && session.status === 'active' && status !== 'completed' &&
                       session.transfers.find((item) => item.status !== 'completed')?.id === transfer.id && (
                       <button
                         onClick={() => setTransferToComplete(transfer.id)}
@@ -507,6 +531,51 @@ export function SessionDetailModal({ session, onClose }: SessionDetailModalProps
             </div>
           )}
 
+          {activeTab === 'notes' && (
+            <div className="space-y-4">
+              {canEdit && (
+                <div className="card p-3">
+                  <label htmlFor="session-note" className="label">Add an observation</label>
+                  <div className="flex gap-2">
+                    <input
+                      id="session-note"
+                      type="text"
+                      value={noteText}
+                      onChange={(e) => setNoteText(e.target.value)}
+                      onKeyDown={(e) => { if (e.key === 'Enter') handleAddNote(); }}
+                      placeholder="e.g., All fish eating well, one clamped fin on the tang…"
+                      className="input"
+                    />
+                    <button onClick={handleAddNote} disabled={!noteText.trim()} className="btn-primary shrink-0">
+                      Add
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {(session.observations?.length ?? 0) === 0 ? (
+                <div className="text-center py-8 text-abyss-900/50 text-sm border border-dashed border-abyss-900/15 rounded-xl">
+                  No observations recorded yet. Daily eating/behaviour notes live here.
+                </div>
+              ) : (
+                <div className="card overflow-hidden divide-y divide-abyss-900/6">
+                  {[...(session.observations ?? [])].reverse().map((observation) => (
+                    <div key={observation.id} className="px-4 py-3 flex items-start gap-3">
+                      <span className="w-2.5 h-2.5 rounded-full bg-lagoon-400 shrink-0 mt-1.5" />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm text-abyss-900">{observation.text}</p>
+                        <p className="text-[11px] text-abyss-900/40">
+                          {formatDateTime(new Date(observation.date))}
+                          {observation.byUsername && ` · ${observation.byUsername}`}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
           {activeTab === 'mortality' && (
             <div className="space-y-4">
               {sessionMortality.length === 0 ? (
@@ -563,10 +632,21 @@ export function SessionDetailModal({ session, onClose }: SessionDetailModalProps
 
         {/* Footer */}
         <div className="px-5 py-4 bg-white/60 flex justify-between items-center border-t border-abyss-900/8 shrink-0">
-          {canEdit ? (
-            <button onClick={handleDeleteSession} className="text-coral-600 hover:text-coral-500 text-sm font-semibold cursor-pointer">
-              Delete Session
-            </button>
+          {isManager ? (
+            <div className="flex items-center gap-4">
+              <button onClick={handleDeleteSession} className="text-coral-600 hover:text-coral-500 text-sm font-semibold cursor-pointer">
+                Delete Session
+              </button>
+              {session.status === 'active' && (
+                <button
+                  onClick={handleCancelSession}
+                  className="text-abyss-900/55 hover:text-abyss-900 text-sm font-semibold cursor-pointer"
+                  title="Keep the record but stop the session; fish become available again"
+                >
+                  Cancel Session
+                </button>
+              )}
+            </div>
           ) : <span />}
           <button onClick={onClose} className="btn-outline">
             Close

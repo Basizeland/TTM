@@ -7,6 +7,7 @@ import { calculateQTPrice, DEFAULT_WATER_LABOUR_COST, DEFAULT_MARKUP_PERCENT, DE
 import { generateId, formatDate } from '../utils/ttm';
 import { FISH_SPECIES as DEFAULT_FISH_SPECIES, FISH_CATEGORIES } from '../data/fishSpecies';
 import { parseFishCsv, fishToCsv, downloadFile, FISH_CSV_TEMPLATE, type ParsedFishRow } from '../utils/csv';
+import { FishPhotosModal } from './FishPhotosModal';
 
 // Combined species info type (for both user database and default)
 interface CombinedSpeciesInfo {
@@ -58,6 +59,7 @@ export function FishManager() {
   // Modals
   const [showImport, setShowImport] = useState(false);
   const [sellingFish, setSellingFish] = useState<Fish | null>(null);
+  const [photoFish, setPhotoFish] = useState<Fish | null>(null);
 
   // Combine user database species with defaults (user database takes priority)
   const allSpecies = useMemo((): CombinedSpeciesInfo[] => {
@@ -727,6 +729,21 @@ export function FishManager() {
                               </button>
                             )}
                             <button
+                              onClick={() => setPhotoFish(f)}
+                              className={`icon-btn relative ${f.photos?.length ? 'text-lagoon-600 hover:bg-lagoon-50' : 'hover:text-lagoon-600 hover:bg-lagoon-50'}`}
+                              title={f.photos?.length ? `Photos (${f.photos.length})` : 'Add photos'}
+                            >
+                              <svg className="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M3 9a2 2 0 012-2h1.28a2 2 0 001.7-.95l.87-1.4A2 2 0 0110.55 4h2.9a2 2 0 011.7.95l.87 1.4a2 2 0 001.7.95H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+                                <circle cx="12" cy="13" r="3.2" />
+                              </svg>
+                              {(f.photos?.length ?? 0) > 0 && (
+                                <span className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-0.5 rounded-full bg-lagoon-600 text-white text-[9px] font-bold flex items-center justify-center">
+                                  {f.photos!.length}
+                                </span>
+                              )}
+                            </button>
+                            <button
                               onClick={() => {
                                 if (!confirm(`Mark "${f.species}" as picked up by the customer?`)) return;
                                 dispatch({ type: 'MARK_FISH_PICKED_UP', payload: { fishId: f.id, pickedUpDate: new Date() } });
@@ -936,6 +953,7 @@ export function FishManager() {
 
       {showImport && <ImportCsvModal onClose={() => setShowImport(false)} />}
       {sellingFish && <SellModal fish={sellingFish} onClose={() => setSellingFish(null)} />}
+      {photoFish && <FishPhotosModal fish={photoFish} onClose={() => setPhotoFish(null)} />}
     </div>
   );
 }

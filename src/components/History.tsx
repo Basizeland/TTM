@@ -10,9 +10,9 @@ type FilterKey = 'all' | 'fish' | 'money' | 'sessions' | 'losses' | 'admin';
 
 const FILTERS: { id: FilterKey; label: string; actions: string[] | null }[] = [
   { id: 'all', label: 'All', actions: null },
-  { id: 'fish', label: 'Fish', actions: ['ADD_FISH', 'UPDATE_FISH', 'DELETE_FISH', 'IMPORT_FISH', 'ADD_FISH_TO_SESSION', 'REMOVE_FISH_FROM_SESSION', 'ASSIGN_FISH_TO_TUB'] },
+  { id: 'fish', label: 'Fish', actions: ['ADD_FISH', 'UPDATE_FISH', 'DELETE_FISH', 'IMPORT_FISH', 'ADD_FISH_TO_SESSION', 'REMOVE_FISH_FROM_SESSION', 'ASSIGN_FISH_TO_TUB', 'ADD_FISH_PHOTO', 'REMOVE_FISH_PHOTO'] },
   { id: 'money', label: 'Sales & Pickups', actions: ['MARK_FISH_SOLD', 'UNMARK_FISH_SOLD', 'MARK_FISH_PICKED_UP', 'UNMARK_FISH_PICKED_UP', 'TOGGLE_FISH_PAID'] },
-  { id: 'sessions', label: 'Sessions', actions: ['ADD_SESSION', 'RESCHEDULE_SESSION', 'DELETE_SESSION', 'COMPLETE_TRANSFER'] },
+  { id: 'sessions', label: 'Sessions', actions: ['ADD_SESSION', 'RESCHEDULE_SESSION', 'CANCEL_SESSION', 'DELETE_SESSION', 'COMPLETE_TRANSFER', 'ADD_SESSION_NOTE'] },
   { id: 'losses', label: 'Losses', actions: ['RECORD_MORTALITY', 'DELETE_MORTALITY_LOG'] },
   { id: 'admin', label: 'Admin', actions: ['ADD_OWNER', 'UPDATE_OWNER', 'DELETE_OWNER', 'ADD_FISH_SPECIES', 'UPDATE_FISH_SPECIES', 'DELETE_FISH_SPECIES', 'CREATE_USER'] },
 ];
@@ -29,6 +29,10 @@ const ACTION_DOTS: Record<string, string> = {
   TOGGLE_FISH_PAID: 'bg-kelp-400',
   ADD_SESSION: 'bg-lagoon-500',
   RESCHEDULE_SESSION: 'bg-sand-400',
+  CANCEL_SESSION: 'bg-abyss-600',
+  ADD_SESSION_NOTE: 'bg-lagoon-300',
+  ADD_FISH_PHOTO: 'bg-lagoon-300',
+  REMOVE_FISH_PHOTO: 'bg-abyss-600',
   DELETE_SESSION: 'bg-abyss-600',
   COMPLETE_TRANSFER: 'bg-lagoon-400',
   RECORD_MORTALITY: 'bg-coral-400',
@@ -99,6 +103,26 @@ function describeEntry(entry: ActivityEntry, state: AppState): string {
       const session = sessionById(details?.sessionId);
       const when = typeof details?.startDate === 'string' ? new Date(details.startDate) : null;
       return `Rescheduled ${session ? `“${session.name}”` : 'a session'}${when && !Number.isNaN(when.getTime()) ? ` to start ${formatDate(when)}` : ''}`;
+    }
+    case 'CANCEL_SESSION': {
+      const session = sessionById(entry.entityId);
+      return `Cancelled ${session ? `“${session.name}”` : 'a session'}`;
+    }
+    case 'ADD_SESSION_NOTE': {
+      const session = sessionById(details?.sessionId);
+      const note = asRecord(details?.note);
+      const snippet = typeof note?.text === 'string'
+        ? `: “${note.text.length > 80 ? `${note.text.slice(0, 80)}…` : note.text}”`
+        : '';
+      return `Noted on ${session ? `“${session.name}”` : 'a session'}${snippet}`;
+    }
+    case 'ADD_FISH_PHOTO': {
+      const fish = fishById(details?.fishId);
+      return `Added a photo of ${fish?.species ?? 'a fish'}`;
+    }
+    case 'REMOVE_FISH_PHOTO': {
+      const fish = fishById(details?.fishId);
+      return `Removed a photo of ${fish?.species ?? 'a fish'}`;
     }
     case 'DELETE_SESSION':
       return 'Deleted a session';

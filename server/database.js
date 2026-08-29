@@ -11,7 +11,7 @@ export const INITIAL_STATE = Object.freeze({
   fishSpecies: [],
 });
 
-const CURRENT_SCHEMA_VERSION = 1;
+const CURRENT_SCHEMA_VERSION = 2;
 
 const migrations = [
   null,
@@ -44,6 +44,13 @@ const migrations = [
       entity_id TEXT,
       details TEXT,
       created_at TEXT NOT NULL
+    );
+  `),
+  // v2: ledger of Telegram reminders already sent, so restarts never re-send
+  (db) => db.exec(`
+    CREATE TABLE IF NOT EXISTS notifications_sent (
+      key TEXT PRIMARY KEY,
+      sent_at TEXT NOT NULL
     );
   `),
 ];
@@ -182,7 +189,11 @@ function auditTarget(action) {
     case 'ADD_FISH_TO_SESSION':
     case 'REMOVE_FISH_FROM_SESSION':
     case 'RESCHEDULE_SESSION':
+    case 'ADD_SESSION_NOTE':
       return { entityType: 'session', entityId: action.payload.sessionId };
+    case 'ADD_FISH_PHOTO':
+    case 'REMOVE_FISH_PHOTO':
+      return { entityType: 'fish', entityId: action.payload.fishId };
     case 'RECORD_MORTALITY':
       return { entityType: 'mortality', entityId: action.payload.id };
     case 'DELETE_MORTALITY_LOG':

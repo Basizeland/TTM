@@ -29,6 +29,7 @@ export function SessionCard({ session }: SessionCardProps) {
   const timeUntil = nextTransfer ? getTimeUntilTransfer(nextTransfer, now) : null;
   const endDate = getEstimatedEndDate(session);
   const isCompleted = session.status === 'completed';
+  const isCancelled = session.status === 'cancelled';
 
   const sessionFish = state.fish.filter((f) => session.fishIds.includes(f.id));
 
@@ -36,11 +37,19 @@ export function SessionCard({ session }: SessionCardProps) {
     <>
       <div className="card overflow-hidden shadow-lift">
         {/* Header */}
-        <div className={`px-4 py-3 text-white ${isCompleted ? 'bg-kelp-600' : 'bg-abyss-900 bg-[radial-gradient(400px_80px_at_15%_-20px,rgb(44_188_192/0.35),transparent_70%)]'}`}>
+        <div className={`px-4 py-3 text-white ${
+          isCompleted ? 'bg-kelp-600'
+          : isCancelled ? 'bg-abyss-600'
+          : 'bg-abyss-900 bg-[radial-gradient(400px_80px_at_15%_-20px,rgb(44_188_192/0.35),transparent_70%)]'
+        }`}>
           <div className="flex justify-between items-center gap-2">
             <h3 className="font-display font-bold text-lg truncate">{session.name}</h3>
-            <span className={`badge shrink-0 ${isCompleted ? 'bg-kelp-700 text-kelp-100' : 'bg-lagoon-400/20 text-lagoon-200'}`}>
-              {isCompleted ? 'Completed' : 'Active'}
+            <span className={`badge shrink-0 ${
+              isCompleted ? 'bg-kelp-700 text-kelp-100'
+              : isCancelled ? 'bg-abyss-800 text-abyss-100'
+              : 'bg-lagoon-400/20 text-lagoon-200'
+            }`}>
+              {isCompleted ? 'Completed' : isCancelled ? 'Cancelled' : 'Active'}
             </span>
           </div>
           <div className="text-xs opacity-75 mt-0.5">Started {formatDateTime(session.startDate)}</div>
@@ -64,7 +73,7 @@ export function SessionCard({ session }: SessionCardProps) {
         <div className="px-4 py-3 border-b border-abyss-900/6">
           <div className="flex justify-between items-center mb-2">
             <span className="text-xs font-semibold uppercase tracking-wider text-abyss-900/50">Transfers</span>
-            {!isCompleted && nextTransfer && canEdit && (
+            {session.status === 'active' && nextTransfer && canEdit && (
               <button
                 onClick={() => setShowDetail(true)}
                 className="text-xs font-bold bg-kelp-100 text-kelp-700 px-3 py-1.5 rounded-lg hover:bg-kelp-200 transition-colors cursor-pointer active:scale-95"
@@ -99,7 +108,7 @@ export function SessionCard({ session }: SessionCardProps) {
         </div>
 
         {/* Next Transfer Info */}
-        {!isCompleted && timeUntil && nextTransfer && (
+        {session.status === 'active' && timeUntil && nextTransfer && (
           <div className={`px-4 py-3 border-b ${timeUntil.isOverdue ? 'bg-coral-50 border-coral-100' : 'bg-sand-50 border-sand-100'}`}>
             <div className="flex justify-between items-center">
               <div>

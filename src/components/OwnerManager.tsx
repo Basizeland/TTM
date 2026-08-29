@@ -4,6 +4,7 @@ import { useToast } from './Toast';
 import type { Owner } from '../types';
 import { DEFAULT_OWNER_COLORS, calculateQTPrice } from '../types';
 import { generateId } from '../utils/ttm';
+import { CustomerDetailModal } from './CustomerDetailModal';
 
 export function OwnerManager() {
   const { state, dispatch, user } = useApp();
@@ -13,10 +14,17 @@ export function OwnerManager() {
   const [editingOwner, setEditingOwner] = useState<Owner | null>(null);
   const [name, setName] = useState('');
   const [color, setColor] = useState(DEFAULT_OWNER_COLORS[0]);
+  const [phone, setPhone] = useState('');
+  const [email, setEmail] = useState('');
+  const [ownerNotes, setOwnerNotes] = useState('');
+  const [viewingOwner, setViewingOwner] = useState<Owner | null>(null);
 
   const resetForm = () => {
     setName('');
     setColor(DEFAULT_OWNER_COLORS[state.owners.length % DEFAULT_OWNER_COLORS.length]);
+    setPhone('');
+    setEmail('');
+    setOwnerNotes('');
     setEditingOwner(null);
     setShowForm(false);
   };
@@ -25,16 +33,21 @@ export function OwnerManager() {
     e.preventDefault();
     if (!name.trim()) return;
 
+    const contact = {
+      phone: phone.trim() || undefined,
+      email: email.trim() || undefined,
+      notes: ownerNotes.trim() || undefined,
+    };
     if (editingOwner) {
       dispatch({
         type: 'UPDATE_OWNER',
-        payload: { ...editingOwner, name: name.trim(), color },
+        payload: { ...editingOwner, name: name.trim(), color, ...contact },
       });
       toast(`Updated ${name.trim()}`);
     } else {
       dispatch({
         type: 'ADD_OWNER',
-        payload: { id: generateId(), name: name.trim(), color },
+        payload: { id: generateId(), name: name.trim(), color, ...contact },
       });
       toast(`Added owner ${name.trim()}`);
     }
@@ -45,6 +58,9 @@ export function OwnerManager() {
     setEditingOwner(owner);
     setName(owner.name);
     setColor(owner.color);
+    setPhone(owner.phone || '');
+    setEmail(owner.email || '');
+    setOwnerNotes(owner.notes || '');
     setShowForm(true);
   };
 
@@ -122,6 +138,43 @@ export function OwnerManager() {
               />
             </div>
 
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label htmlFor="owner-phone" className="label">Phone</label>
+                <input
+                  id="owner-phone"
+                  type="tel"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="Optional"
+                  className="input"
+                />
+              </div>
+              <div>
+                <label htmlFor="owner-email" className="label">Email</label>
+                <input
+                  id="owner-email"
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="Optional"
+                  className="input"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label htmlFor="owner-notes" className="label">Notes</label>
+              <textarea
+                id="owner-notes"
+                value={ownerNotes}
+                onChange={(e) => setOwnerNotes(e.target.value)}
+                placeholder="Preferences, pickup habits, etc…"
+                rows={2}
+                className="input"
+              />
+            </div>
+
             <div>
               <span className="label">Color</span>
               <div className="flex flex-wrap gap-2">
@@ -191,7 +244,11 @@ export function OwnerManager() {
                 className="card p-4 flex items-center justify-between animate-rise"
                 style={{ animationDelay: `${Math.min(i, 8) * 30}ms` }}
               >
-                <div className="flex items-center gap-3 min-w-0">
+                <button
+                  onClick={() => setViewingOwner(owner)}
+                  className="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer group"
+                  title="View customer details"
+                >
                   <div
                     className="w-10 h-10 rounded-full flex items-center justify-center text-white font-bold text-lg shrink-0"
                     style={{ backgroundColor: owner.color }}
@@ -199,7 +256,7 @@ export function OwnerManager() {
                     {owner.name.charAt(0).toUpperCase()}
                   </div>
                   <div className="min-w-0">
-                    <div className="font-display font-bold text-abyss-900 truncate">{owner.name}</div>
+                    <div className="font-display font-bold text-abyss-900 truncate group-hover:text-lagoon-700 transition-colors">{owner.name}</div>
                     <div className="text-xs text-abyss-900/50">
                       {stats.activeQty} active fish
                       {stats.owed > 0 && (
@@ -207,7 +264,7 @@ export function OwnerManager() {
                       )}
                     </div>
                   </div>
-                </div>
+                </button>
                 {isManager && (
                   <div className="flex gap-1 shrink-0">
                     <button
@@ -234,6 +291,13 @@ export function OwnerManager() {
             );
           })}
         </div>
+      )}
+
+      {viewingOwner && (
+        <CustomerDetailModal
+          owner={state.owners.find((o) => o.id === viewingOwner.id) ?? viewingOwner}
+          onClose={() => setViewingOwner(null)}
+        />
       )}
     </div>
   );
